@@ -1,5 +1,5 @@
 from contextlib import asynccontextmanager
-
+from app.api.routes.issues import router as issues_router
 from fastapi import FastAPI, HTTPException
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
@@ -20,7 +20,7 @@ app = FastAPI(
     version="0.1.0",
     lifespan=lifespan,
 )
-
+app.include_router(issues_router)
 
 @app.get("/")
 async def root():
