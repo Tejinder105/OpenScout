@@ -1,5 +1,6 @@
 import logging
 from datetime import UTC, datetime, timedelta
+from typing import Literal
 
 import httpx
 from sqlalchemy import func, or_, select, update
@@ -93,6 +94,12 @@ async def sync_repository(github: GitHubClient, repository: Repository) -> int:
 
 
 async def verify_issue(issue_id: int) -> bool:
+    return await issue_availability(issue_id) == "open_unassigned"
+
+
+async def issue_availability(
+    issue_id: int,
+) -> Literal["open_unassigned", "unavailable", "unknown", "inaccessible"]:
     async with AsyncSessionLocal() as session:
         stmt = (
             select(GitHubIssue.number, Repository.id, Repository.full_name)
@@ -102,7 +109,7 @@ async def verify_issue(issue_id: int) -> bool:
         result = await session.execute(stmt)
         row = result.one_or_none()
         if row is None:
-            return False
+            return "unknown"
 
     number, repository_id, full_name = row
     owner, repo = full_name.split("/", 1)
@@ -111,12 +118,16 @@ async def verify_issue(issue_id: int) -> bool:
             updated_issue = await github.get_issue(owner, repo, number, repository_id)
         except httpx.HTTPStatusError as exc:
             if exc.response.status_code in (404, 410):
-                return False
+                return "unavailable"
+            if exc.response.status_code in (401, 403):
+                return "inaccessible"
             raise
 
-    return (
+    if (
         updated_issue is not None
         and updated_issue.id == issue_id
         and updated_issue.state == "open"
         and not updated_issue.assigned
-    )
+    ):
+        return "open_unassigned"
+    return "unavailable"

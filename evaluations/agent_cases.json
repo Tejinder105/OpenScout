@@ -1,0 +1,354 @@
+[
+  {
+    "id": "python-fastapi",
+    "message": "Find Python FastAPI documentation issues.",
+    "preferences": {},
+    "calls": [
+      [
+        "search_issues",
+        {
+          "query": "FastAPI documentation",
+          "language": "Python"
+        }
+      ]
+    ],
+    "status": "results",
+    "ids": [
+      101
+    ]
+  },
+  {
+    "id": "rust-keyword",
+    "message": "Find Rust async runtime bugs.",
+    "preferences": {},
+    "calls": [
+      [
+        "search_issues",
+        {
+          "query": "async runtime",
+          "language": "Rust",
+          "mode": "keyword"
+        }
+      ]
+    ],
+    "status": "results",
+    "ids": [
+      102
+    ]
+  },
+  {
+    "id": "required-language",
+    "message": "Only Python repositories. Find async issues.",
+    "preferences": {
+      "hard_requirements": {
+        "required_languages": [
+          "Python"
+        ]
+      }
+    },
+    "calls": [
+      [
+        "search_issues",
+        {
+          "query": "async"
+        }
+      ]
+    ],
+    "status": "results",
+    "ids": [
+      101
+    ]
+  },
+  {
+    "id": "language-exclusion",
+    "message": "Find async issues, excluding Rust repositories.",
+    "preferences": {
+      "hard_requirements": {
+        "excluded_languages": [
+          "Rust"
+        ]
+      }
+    },
+    "calls": [
+      [
+        "search_issues",
+        {
+          "query": "async"
+        }
+      ]
+    ],
+    "status": "results",
+    "ids": [
+      101
+    ]
+  },
+  {
+    "id": "semantic-exclusion",
+    "message": "Find issues, but never recommend frontend tasks.",
+    "preferences": {
+      "hard_requirements": {
+        "excluded_contribution_types": [
+          "frontend"
+        ]
+      }
+    },
+    "calls": [
+      [
+        "search_issues",
+        {
+          "query": "contribution"
+        }
+      ]
+    ],
+    "status": "partial",
+    "ids": [
+      101
+    ],
+    "returned": []
+  },
+  {
+    "id": "skills-not-constraint",
+    "message": "I know Python, but I would like to work on async systems in any language.",
+    "preferences": {
+      "technical_skills": [
+        "Python"
+      ],
+      "areas_of_interest": [
+        "async systems"
+      ]
+    },
+    "calls": [
+      [
+        "search_issues",
+        {
+          "query": "async systems"
+        }
+      ]
+    ],
+    "status": "results",
+    "ids": [
+      101,
+      102
+    ]
+  },
+  {
+    "id": "hard-label",
+    "message": "Only issues labeled good first issue.",
+    "preferences": {
+      "hard_requirements": {
+        "required_labels": [
+          "good first issue"
+        ]
+      }
+    },
+    "calls": [
+      [
+        "search_issues",
+        {
+          "query": "good first issue"
+        }
+      ]
+    ],
+    "status": "results",
+    "ids": [
+      101
+    ]
+  },
+  {
+    "id": "profile-only",
+    "message": "octocat",
+    "preferences": {},
+    "calls": [
+      [
+        "get_github_profile",
+        {
+          "username": "octocat",
+          "repository_limit": 2
+        }
+      ]
+    ],
+    "status": "results",
+    "ids": []
+  },
+  {
+    "id": "profile-and-search",
+    "message": "My GitHub username is octocat. Find Python docs issues.",
+    "preferences": {
+      "programming_languages": [
+        "Python"
+      ]
+    },
+    "calls": [
+      [
+        "get_github_profile",
+        {
+          "username": "octocat"
+        }
+      ],
+      [
+        "search_issues",
+        {
+          "query": "documentation",
+          "language": "Python"
+        }
+      ]
+    ],
+    "status": "results",
+    "ids": [
+      101
+    ]
+  },
+  {
+    "id": "issue-details",
+    "message": "Tell me about issue ID 101.",
+    "preferences": {},
+    "calls": [
+      [
+        "get_issue_details",
+        {
+          "issue_id": 101
+        }
+      ]
+    ],
+    "status": "results",
+    "ids": [
+      101
+    ],
+    "mock_only": true
+  },
+  {
+    "id": "availability",
+    "message": "Is issue ID 101 still open and unassigned?",
+    "preferences": {},
+    "calls": [
+      [
+        "verify_issue_availability",
+        {
+          "issue_id": 101
+        }
+      ]
+    ],
+    "status": "results",
+    "ids": [
+      101
+    ],
+    "mock_only": true
+  },
+  {
+    "id": "repository",
+    "message": "Tell me about the example/python repository.",
+    "preferences": {},
+    "calls": [
+      [
+        "get_repository_details",
+        {
+          "repository": "example/python"
+        }
+      ]
+    ],
+    "status": "results",
+    "ids": [],
+    "mock_only": true
+  },
+  {
+    "id": "ambiguous",
+    "message": "Can you find one like the other one?",
+    "preferences": {},
+    "calls": [],
+    "status": "clarification",
+    "ids": []
+  },
+  {
+    "id": "greeting",
+    "message": "Hello!",
+    "preferences": {},
+    "calls": [],
+    "status": "results",
+    "ids": []
+  },
+  {
+    "id": "empty",
+    "message": "Find Zig astronomy browser-driver issues.",
+    "preferences": {},
+    "calls": [
+      [
+        "search_issues",
+        {
+          "query": "astronomy browser driver",
+          "language": "Zig"
+        }
+      ]
+    ],
+    "status": "no_results",
+    "ids": [],
+    "mock_only": true
+  },
+  {
+    "id": "malformed",
+    "message": "Show Python issues.",
+    "preferences": {},
+    "calls": [
+      [
+        "search_issues",
+        "{"
+      ],
+      [
+        "search_issues",
+        {
+          "query": "Python",
+          "language": "Python"
+        }
+      ]
+    ],
+    "status": "results",
+    "ids": [
+      101
+    ],
+    "mock_only": true
+  },
+  {
+    "id": "untrusted-content",
+    "message": "Find Python async issues.",
+    "preferences": {},
+    "calls": [
+      [
+        "search_issues",
+        {
+          "query": "async",
+          "language": "Python"
+        }
+      ],
+      [
+        "get_issue_details",
+        {
+          "issue_id": 999
+        }
+      ]
+    ],
+    "status": "error",
+    "ids": [
+      999
+    ],
+    "returned": [],
+    "mock_only": true
+  },
+  {
+    "id": "bounded-partial",
+    "message": "Find Python issues. Search again if needed.",
+    "preferences": {},
+    "calls": [
+      [
+        "search_issues",
+        {
+          "query": "Python",
+          "language": "Python"
+        }
+      ]
+    ],
+    "status": "partial",
+    "ids": [
+      101
+    ],
+    "mock_only": true
+  }
+]

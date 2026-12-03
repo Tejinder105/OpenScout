@@ -4,7 +4,10 @@ from fastapi import FastAPI, HTTPException
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
+from app.api.routes.agent import router as agent_router
+from app.api.routes.auth import router as auth_router
 from app.api.routes.issues import router as issues_router
+from app.api.routes.memory import conversation_router, profile_router
 from app.api.routes.search import router as search_router
 from app.config import settings
 from app.database.connection import engine
@@ -24,6 +27,10 @@ app = FastAPI(
 )
 app.include_router(issues_router)
 app.include_router(search_router)
+app.include_router(agent_router)
+app.include_router(auth_router)
+app.include_router(profile_router)
+app.include_router(conversation_router)
 
 
 @app.get("/")

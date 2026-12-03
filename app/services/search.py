@@ -12,7 +12,7 @@ from app.database.repository import (
 )
 from app.database.retrieval import fetch_candidates
 from app.schemas.issue import IssueData, IssueResponse, RepositoryData
-from app.schemas.retrieval import RetrievalRequest
+from app.schemas.retrieval import ConstrainedRetrievalRequest, RetrievalRequest
 from app.schemas.search import SearchRequest, SearchResponse
 from app.services.cache import get_cached_search, save_cached_search
 from app.services.github import GitHubClient, normalize_issue
@@ -55,6 +55,26 @@ def discovery_query(request: SearchRequest, filters: RetrievalRequest) -> str:
 def _matches_discovery(
     issue: IssueData, repo: RepositoryData, filters: RetrievalRequest
 ) -> bool:
+    if isinstance(filters, ConstrainedRetrievalRequest):
+        for value, allowed, excluded in (
+            (
+                repo.language or "",
+                filters.allowed_languages,
+                filters.excluded_languages,
+            ),
+            (
+                repo.full_name,
+                filters.allowed_repositories,
+                filters.excluded_repositories,
+            ),
+        ):
+            if excluded and not value:
+                return False
+            value = value.lower()
+            if (
+                allowed and value not in [item.lower() for item in allowed]
+            ) or value in [item.lower() for item in excluded]:
+                return False
     return (
         issue.state == "open"
         and not issue.assigned
@@ -86,6 +106,15 @@ async def search_issues(
                 filters.min_stars,
                 sorted(set(filters.required_labels)),
                 sorted(set(filters.excluded_labels)),
+            )
+        )
+    if isinstance(filters, ConstrainedRetrievalRequest):
+        key_query += repr(
+            (
+                filters.allowed_languages,
+                filters.allowed_repositories,
+                filters.excluded_languages,
+                filters.excluded_repositories,
             )
         )
     cache_key = generate_cache_key(key_query, request.limit)

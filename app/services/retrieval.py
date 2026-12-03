@@ -26,7 +26,12 @@ from app.schemas.retrieval import (
 from app.schemas.search import SearchRequest
 from app.services.embedding_pipeline import process_embeddings
 from app.services.embeddings import EmbeddingError, embed_query
-from app.services.github import GitHubIncompleteSearchError, GitHubRateLimitError
+from app.services.github import (
+    GitHubBudgetExceeded,
+    GitHubIncompleteSearchError,
+    GitHubRateLimitError,
+    github_request_budget,
+)
 from app.services.search import search_issues
 
 logger = logging.getLogger(__name__)
@@ -212,10 +217,12 @@ def discovery_request(request: RetrievalRequest) -> SearchRequest | None:
     keywords = " ".join(words)
     if len(keywords) > 200:
         keywords = " ".join(words[:-1])
-    return SearchRequest(
-        keywords=keywords,
-        limit=min(settings.SEARCH_MAX_LIMIT, settings.RETRIEVAL_DISCOVERY_LIMIT),
-    )
+    limit = min(settings.SEARCH_MAX_LIMIT, settings.RETRIEVAL_DISCOVERY_LIMIT)
+    budget = github_request_budget.get()
+    if budget is not None:
+        # In the worst case each result needs one separate repository lookup.
+        limit = min(limit, request.limit, max(1, budget.remaining - 1))
+    return SearchRequest(keywords=keywords, limit=limit)
 
 
 async def retrieve_issues(request: RetrievalRequest) -> RetrievalResponse:
@@ -258,6 +265,8 @@ async def retrieve_issues(request: RetrievalRequest) -> RetrievalResponse:
                         found = await search_issues(discovery, filters=request)
                     except GitHubRateLimitError:
                         reason = "github_rate_limited"
+                    except GitHubBudgetExceeded:
+                        reason = "github_budget_exhausted"
                     except (
                         GitHubIncompleteSearchError,
                         httpx.HTTPError,
@@ -265,7 +274,7 @@ async def retrieve_issues(request: RetrievalRequest) -> RetrievalResponse:
                         KeyError,
                         RuntimeError,
                     ):
-                        logger.warning("GitHub discovery unavailable", exc_info=True)
+                        logger.warning("GitHub discovery unavailable")
                         reason = "github_unavailable"
                     else:
                         discovered_ids = list(

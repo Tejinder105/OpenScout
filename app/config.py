@@ -1,6 +1,6 @@
 from functools import lru_cache
 
-from pydantic import Field
+from pydantic import Field, SecretStr
 from pydantic_settings import (
     BaseSettings,
     SettingsConfigDict,
@@ -63,6 +63,28 @@ class Settings(BaseSettings):
     RETRIEVAL_HNSW_EF_SEARCH: int = Field(default=120, ge=1, le=1000)
     RETRIEVAL_HNSW_ITERATIVE: bool = True
     RETRIEVAL_HNSW_MAX_SCAN_TUPLES: int = Field(default=20000, ge=1)
+
+    OPENROUTER_API_KEY: SecretStr = SecretStr("")
+    OPENROUTER_BASE_URL: str = "https://openrouter.ai/api/v1"
+    AGENT_MODEL: str = "openai/gpt-4.1-mini"
+    AGENT_MAX_STEPS: int = Field(default=5, ge=1, le=20)
+    AGENT_MAX_TOOL_CALLS: int = Field(default=8, ge=0, le=32)
+    AGENT_MAX_SEARCH_CALLS: int = Field(default=2, ge=0, le=10)
+    AGENT_TIMEOUT_SECONDS: float = Field(default=60, gt=0, le=180)
+    AGENT_MAX_OUTPUT_TOKENS: int = Field(default=2000, ge=128, le=8192)
+    AGENT_TOOL_RESULT_LIMIT: int = Field(default=10, ge=1, le=20)
+    AGENT_MAX_GITHUB_REQUESTS: int = Field(default=24, ge=0, le=100)
+    AGENT_TOOL_OUTPUT_CHARS: int = Field(default=12000, ge=1024, le=50000)
+
+    MEMORY_ENABLED: bool = True
+    MEMORY_RECENT_MESSAGES_LIMIT: int = Field(default=12, ge=1, le=50)
+    MEMORY_MAX_CONTEXT_TOKENS: int = Field(default=4000, ge=512, le=32000)
+    MEMORY_SUMMARY_ENABLED: bool = True
+    MEMORY_SUMMARY_TRIGGER_MESSAGES: int = Field(default=20, ge=2, le=200)
+    MEMORY_MAX_SUMMARY_TOKENS: int = Field(default=500, ge=64, le=2000)
+    MEMORY_MAX_PREFERENCES_PER_FIELD: int = Field(default=30, ge=1, le=100)
+    MEMORY_UPDATE_MAX_RETRIES: int = Field(default=1, ge=0, le=3)
+    MEMORY_MESSAGE_MAX_LENGTH: int = Field(default=8000, ge=1, le=16000)
 
     @property
     def embedding_model_identity(self) -> str:

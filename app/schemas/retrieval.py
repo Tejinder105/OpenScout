@@ -61,6 +61,21 @@ class RetrievalRequest(BaseModel):
         return value
 
 
+class ConstrainedRetrievalRequest(RetrievalRequest):
+    required_labels: list[Label] = Field(
+        default_factory=list,
+        max_length=max(10, settings.MEMORY_MAX_PREFERENCES_PER_FIELD) + 10,
+    )
+    excluded_labels: list[Label] = Field(
+        default_factory=list,
+        max_length=max(10, settings.MEMORY_MAX_PREFERENCES_PER_FIELD) + 10,
+    )
+    allowed_languages: list[str] = Field(default_factory=list)
+    allowed_repositories: list[str] = Field(default_factory=list)
+    excluded_languages: list[str] = Field(default_factory=list)
+    excluded_repositories: list[str] = Field(default_factory=list)
+
+
 class RetrievalRepository(RepositoryData):
     synced_at: datetime
     last_synced_at: datetime | None

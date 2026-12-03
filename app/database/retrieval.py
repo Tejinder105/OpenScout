@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import settings
 from app.database.embeddings import eligible_issue, valid_embedding
 from app.database.models import GitHubIssue, Repository
-from app.schemas.retrieval import RetrievalRequest
+from app.schemas.retrieval import ConstrainedRetrievalRequest, RetrievalRequest
 
 
 @dataclass(frozen=True)
@@ -28,6 +28,17 @@ def metadata_filters(request: RetrievalRequest):
         filters.append(GitHubIssue.labels.contains(request.required_labels))
     if request.excluded_labels:
         filters.append(~GitHubIssue.labels.has_any(array(request.excluded_labels)))
+    if isinstance(request, ConstrainedRetrievalRequest):
+        language = func.lower(func.nullif(Repository.language, ""))
+        repository = func.lower(Repository.full_name)
+        for column, allowed, excluded in (
+            (language, request.allowed_languages, request.excluded_languages),
+            (repository, request.allowed_repositories, request.excluded_repositories),
+        ):
+            if allowed:
+                filters.append(column.in_([value.lower() for value in allowed]))
+            if excluded:
+                filters.append(column.not_in([value.lower() for value in excluded]))
     return filters
 
 
@@ -40,7 +51,12 @@ def vector_statement(
         *metadata_filters(request),
         valid_embedding(settings.embedding_model_identity),
     )
-    if request.language or request.repository or request.min_stars is not None:
+    if (
+        request.language
+        or request.repository
+        or request.min_stars is not None
+        or isinstance(request, ConstrainedRetrievalRequest)
+    ):
         stmt = stmt.join(Repository, GitHubIssue.repository_id == Repository.id)
     max_distance = 1 - settings.RETRIEVAL_MIN_SIMILARITY
     if approximate:

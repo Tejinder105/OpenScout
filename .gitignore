@@ -8,6 +8,4 @@ wheels/
 .env
 # Virtual environments
 .venv
-
-# Local tests
-/tests/
+tests

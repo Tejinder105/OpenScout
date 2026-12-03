@@ -1,5 +1,7 @@
 import asyncio
 from collections.abc import AsyncIterator
+from contextvars import ContextVar
+from dataclasses import dataclass
 from datetime import datetime
 
 import httpx
@@ -9,6 +11,27 @@ from app.schemas.issue import (
     IssueData,
     RepositoryData,
 )
+
+
+@dataclass
+class GitHubRequestBudget:
+    remaining: int
+    attempted: int = 0
+
+    def consume(self) -> None:
+        if self.remaining <= 0:
+            raise GitHubBudgetExceeded("GitHub request budget exhausted")
+        self.remaining -= 1
+        self.attempted += 1
+
+
+github_request_budget: ContextVar[GitHubRequestBudget | None] = ContextVar(
+    "github_request_budget", default=None
+)
+
+
+class GitHubBudgetExceeded(RuntimeError):
+    pass
 
 
 def normalize_issue(
@@ -65,6 +88,9 @@ class GitHubClient:
     ) -> httpx.Response:
 
         for attempt in range(3):
+            budget = github_request_budget.get()
+            if budget is not None:
+                budget.consume()
             try:
                 response = await self.client.get(
                     url,
@@ -102,7 +128,13 @@ class GitHubClient:
         repo: str,
     ) -> RepositoryData:
 
-        response = await self._get(f"/repos/{owner}/{repo}")
+        return await self._get_repository(f"/repos/{owner}/{repo}")
+
+    async def get_repository_by_id(self, repository_id: int) -> RepositoryData:
+        return await self._get_repository(f"/repositories/{repository_id}")
+
+    async def _get_repository(self, path: str) -> RepositoryData:
+        response = await self._get(path)
 
         data = response.json()
         if data.get("private"):
@@ -116,6 +148,16 @@ class GitHubClient:
             stars=data.get("stargazers_count", 0),
             html_url=data["html_url"],
         )
+
+    async def get_public_profile(self, username: str) -> dict:
+        return (await self._get(f"/users/{username}")).json()
+
+    async def get_public_repositories(self, username: str, limit: int) -> list[dict]:
+        response = await self._get(
+            f"/users/{username}/repos",
+            params={"type": "owner", "sort": "updated", "per_page": limit},
+        )
+        return [row for row in response.json()[:limit] if row.get("private") is False]
 
     async def get_issue_pages(
         self,
