@@ -4,7 +4,7 @@ from fastapi import (
     HTTPException,
     Query,
 )
-from sqlalchemy import select, func
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database.connection import get_db
@@ -14,11 +14,11 @@ from app.database.models import (
 )
 from app.schemas.issue import IssueResponse
 
-
 router = APIRouter(
     prefix="/api/issues",
     tags=["GitHub Issues"],
 )
+database_dependency = Depends(get_db)
 
 
 @router.get("", response_model=list[IssueResponse])
@@ -28,7 +28,7 @@ async def list_issues(
     label: str | None = None,
     limit: int = Query(20, ge=1, le=100),
     offset: int = Query(0, ge=0),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = database_dependency,
 ):
 
     stmt = (
@@ -41,20 +41,13 @@ async def list_issues(
     )
 
     if language:
-        stmt = stmt.where(
-            func.lower(Repository.language)
-            == language.lower()
-        )
+        stmt = stmt.where(func.lower(Repository.language) == language.lower())
 
     if unassigned:
-        stmt = stmt.where(
-            GitHubIssue.assigned.is_(False)
-        )
+        stmt = stmt.where(GitHubIssue.assigned.is_(False))
 
     if label:
-        stmt = stmt.where(
-            GitHubIssue.labels.contains([label])
-        )
+        stmt = stmt.where(GitHubIssue.labels.contains([label]))
 
     stmt = (
         stmt.order_by(
@@ -72,16 +65,12 @@ async def list_issues(
 
 @router.get("/stats")
 async def issue_stats(
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = database_dependency,
 ):
 
-    total = await db.scalar(
-        select(func.count()).select_from(GitHubIssue)
-    )
+    total = await db.scalar(select(func.count()).select_from(GitHubIssue))
 
-    repositories = await db.scalar(
-        select(func.count()).select_from(Repository)
-    )
+    repositories = await db.scalar(select(func.count()).select_from(Repository))
 
     unassigned = await db.scalar(
         select(func.count())
@@ -105,7 +94,7 @@ async def issue_stats(
 )
 async def get_issue(
     issue_id: int,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = database_dependency,
 ):
 
     issue = await db.get(

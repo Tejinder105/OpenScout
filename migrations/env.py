@@ -1,14 +1,14 @@
 import asyncio
 from logging.config import fileConfig
 
+from alembic import context
 from sqlalchemy import pool
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
-from alembic import context
 from app.config import settings
+from app.database import models  # noqa: F401 - Register models with Base.metadata.
 from app.database.connection import Base
-from app.database import models
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.

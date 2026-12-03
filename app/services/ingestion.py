@@ -2,11 +2,10 @@ import logging
 
 from app.database.connection import AsyncSessionLocal
 from app.database.repository import (
-    upsert_repository,
     upsert_issues,
+    upsert_repository,
 )
 from app.services.github import GitHubClient
-
 
 logger = logging.getLogger(__name__)
 
@@ -24,12 +23,6 @@ async def ingest_repository(
         repo,
     )
 
-    async with AsyncSessionLocal.begin() as session:
-        await upsert_repository(
-            session,
-            repository,
-        )
-
     total = 0
 
     async for issues in github.get_issue_pages(
@@ -38,11 +31,14 @@ async def ingest_repository(
         repository_id=repository.id,
         max_pages=max_pages,
     ):
-
+        eligible_issues = [
+            issue for issue in issues if issue.state == "open" and not issue.assigned
+        ]
         async with AsyncSessionLocal.begin() as session:
+            await upsert_repository(session, repository)
             count = await upsert_issues(
                 session,
-                issues,
+                eligible_issues,
             )
 
         total += count

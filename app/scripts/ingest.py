@@ -8,7 +8,6 @@ from app.database.connection import engine
 from app.services.github import GitHubClient
 from app.services.ingestion import ingest_repository
 
-
 REPOSITORIES = [
     "fastapi/fastapi",
     "pydantic/pydantic",
@@ -46,7 +45,6 @@ async def run(
 
     try:
         async with GitHubClient() as github:
-
             for full_name in repositories:
                 try:
                     count = await ingest_repository(
@@ -84,13 +82,14 @@ async def run(
         await engine.dispose()
 
 
-if __name__ == "__main__":
+def main() -> int:
     parser = argparse.ArgumentParser()
 
     parser.add_argument(
         "--pages",
         type=int,
-        default=3,
+        default=2,
+        help="Maximum GitHub pages per repository (default: 2).",
     )
 
     parser.add_argument(
@@ -103,11 +102,13 @@ if __name__ == "__main__":
     if args.pages < 1:
         parser.error("--pages must be positive")
 
-    raise SystemExit(
-        asyncio.run(
-            run(
-                max_pages=args.pages,
-                repositories=args.repo or REPOSITORIES,
-            )
+    return asyncio.run(
+        run(
+            max_pages=args.pages,
+            repositories=args.repo or REPOSITORIES,
         )
     )
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

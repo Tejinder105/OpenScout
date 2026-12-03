@@ -1,15 +1,16 @@
-from sqlalchemy import func
+from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database.models import (
-    Repository,
     GitHubIssue,
+    Repository,
 )
 from app.schemas.issue import (
-    RepositoryData,
     IssueData,
+    RepositoryData,
 )
+from app.utils.hashing import generate_content_hash
 
 
 async def upsert_repository(
@@ -17,9 +18,7 @@ async def upsert_repository(
     repository: RepositoryData,
 ) -> None:
 
-    stmt = insert(Repository).values(
-        **repository.model_dump()
-    )
+    stmt = insert(Repository).values(**repository.model_dump())
 
     stmt = stmt.on_conflict_do_update(
         index_elements=[Repository.id],
@@ -44,15 +43,22 @@ async def upsert_issues(
     if not issues:
         return 0
 
-    # Deduplicate IDs inside the current batch.
-    unique_issues = {
-        issue.id: issue.model_dump()
-        for issue in issues
-    }
+    unique_issues = {}
 
-    stmt = insert(GitHubIssue).values(
-        list(unique_issues.values())
-    )
+    for issue in issues:
+        data = issue.model_dump()
+
+        data["content_hash"] = generate_content_hash(
+            issue.title,
+            issue.body,
+        )
+
+        previous = unique_issues.get(issue.id)
+
+        if previous is None or data["updated_at"] >= previous["updated_at"]:
+            unique_issues[issue.id] = data
+
+    stmt = insert(GitHubIssue).values(list(unique_issues.values()))
 
     stmt = stmt.on_conflict_do_update(
         index_elements=[GitHubIssue.id],
@@ -65,14 +71,53 @@ async def upsert_issues(
             "comments": stmt.excluded.comments,
             "html_url": stmt.excluded.html_url,
             "updated_at": stmt.excluded.updated_at,
+            "content_hash": stmt.excluded.content_hash,
             "synced_at": func.now(),
         },
-        where=(
-            stmt.excluded.updated_at
-            >= GitHubIssue.updated_at
-        ),
+        where=(stmt.excluded.updated_at >= GitHubIssue.updated_at),
     )
 
     result = await session.execute(stmt)
 
     return result.rowcount
+
+
+async def get_issues_by_ids(
+    session: AsyncSession,
+    issue_ids: list[int],
+) -> list[GitHubIssue]:
+
+    if not issue_ids:
+        return []
+
+    stmt = select(GitHubIssue).where(
+        GitHubIssue.id.in_(issue_ids),
+        GitHubIssue.state == "open",
+        GitHubIssue.assigned.is_(False),
+    )
+
+    result = await session.execute(stmt)
+
+    issues = result.scalars().all()
+
+    issue_map = {issue.id: issue for issue in issues}
+
+    # Preserve original search ranking.
+    return [issue_map[issue_id] for issue_id in issue_ids if issue_id in issue_map]
+
+
+async def mark_issues_accessed(
+    session: AsyncSession,
+    issue_ids: list[int],
+) -> None:
+
+    if not issue_ids:
+        return
+
+    stmt = (
+        update(GitHubIssue)
+        .where(GitHubIssue.id.in_(issue_ids))
+        .values(last_accessed_at=func.now())
+    )
+
+    await session.execute(stmt)
