@@ -9,11 +9,23 @@ dependencies = [
     "asyncpg>=0.32.0",
     "fastapi>=0.165.0",
     "httpx>=0.29.0",
+    "numpy>=1.26",
+    "pgvector>=0.5.1",
     "pydantic>=2.14.4",
     "pydantic-settings>=2.16.3",
+    "sentence-transformers>=6.3.0",
     "sqlalchemy[asyncio]>=2.1.9",
+    "torch>=2.0",
     "uvicorn[standard]>=0.55.0",
 ]
+
+[tool.uv.sources]
+torch = { index = "pytorch-cpu", marker = "sys_platform == 'linux' or sys_platform == 'win32'" }
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
 
 [dependency-groups]
 dev = [

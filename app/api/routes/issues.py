@@ -7,7 +7,9 @@ from fastapi import (
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import EMBEDDING_DIMENSION, settings
 from app.database.connection import get_db
+from app.database.embeddings import embedding_counts
 from app.database.models import (
     GitHubIssue,
     Repository,
@@ -68,23 +70,24 @@ async def issue_stats(
     db: AsyncSession = database_dependency,
 ):
 
-    total = await db.scalar(select(func.count()).select_from(GitHubIssue))
-
+    counts = await embedding_counts(db, settings.embedding_model_identity)
     repositories = await db.scalar(select(func.count()).select_from(Repository))
-
-    unassigned = await db.scalar(
-        select(func.count())
-        .select_from(GitHubIssue)
-        .where(
-            GitHubIssue.assigned.is_(False),
-            GitHubIssue.state == "open",
-        )
-    )
-
     return {
-        "total_issues": total,
+        "total_issues": counts.total,
         "total_repositories": repositories,
-        "unassigned_open_issues": unassigned,
+        "unassigned_open_issues": counts.eligible,
+        "embeddings": {
+            "valid": counts.valid,
+            "missing": counts.missing,
+            "stale": counts.stale,
+            "coverage_percent": (
+                round(100 * counts.valid / counts.eligible, 2)
+                if counts.eligible
+                else 0.0
+            ),
+            "model": settings.embedding_model_identity,
+            "dimensions": EMBEDDING_DIMENSION,
+        },
     }
 
 

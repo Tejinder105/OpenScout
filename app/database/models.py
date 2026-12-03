@@ -1,8 +1,10 @@
 from datetime import datetime
 
+from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
     BigInteger,
     Boolean,
+    Computed,
     DateTime,
     ForeignKey,
     Index,
@@ -11,10 +13,12 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     func,
+    text,
 )
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR
 from sqlalchemy.orm import Mapped, mapped_column
 
+from app.config import EMBEDDING_DIMENSION
 from app.database.connection import Base
 
 
@@ -63,6 +67,16 @@ class GitHubIssue(Base):
             "state",
             "assigned",
         ),
+        Index(
+            "ix_github_issues_search_vector", "search_vector", postgresql_using="gin"
+        ),
+        Index(
+            "ix_github_issues_embedding_hnsw",
+            "embedding",
+            postgresql_using="hnsw",
+            postgresql_ops={"embedding": "vector_cosine_ops"},
+            postgresql_where=text("embedding IS NOT NULL"),
+        ),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
@@ -108,6 +122,23 @@ class GitHubIssue(Base):
     content_hash: Mapped[str | None] = mapped_column(
         String(64),
         nullable=True,
+    )
+
+    embedding: Mapped[list[float] | None] = mapped_column(
+        Vector(EMBEDDING_DIMENSION),
+        deferred=True,
+    )
+    embedding_model: Mapped[str | None] = mapped_column(String)
+    embedding_content_hash: Mapped[str | None] = mapped_column(String(64))
+    embedded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    search_vector: Mapped[str] = mapped_column(
+        TSVECTOR,
+        Computed(
+            "setweight(to_tsvector('pg_catalog.simple', coalesce(title, '')), 'A') || "
+            "setweight(to_tsvector('pg_catalog.simple', coalesce(body, '')), 'B')",
+            persisted=True,
+        ),
+        deferred=True,
     )
 
     last_accessed_at: Mapped[datetime] = mapped_column(
