@@ -71,6 +71,8 @@ class FeedbackView(AgentModel):
     comment: str | None
     created_at: datetime
     updated_at: datetime
+    issue_title: str | None = None
+    issue_url: str | None = None
 
 
 class FeedbackPage(AgentModel):

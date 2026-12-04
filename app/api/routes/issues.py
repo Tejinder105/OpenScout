@@ -7,6 +7,7 @@ from fastapi import (
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.routes.auth import authenticated
 from app.config import EMBEDDING_DIMENSION, settings
 from app.database.connection import get_db
 from app.database.embeddings import embedding_counts
@@ -14,11 +15,13 @@ from app.database.models import (
     GitHubIssue,
     Repository,
 )
+from app.database.repository import public_catalog_issue
 from app.schemas.issue import IssueResponse
 
 router = APIRouter(
     prefix="/api/issues",
     tags=["GitHub Issues"],
+    dependencies=[Depends(authenticated)] if settings.CATALOG_AUTH_REQUIRED else [],
 )
 database_dependency = Depends(get_db)
 
@@ -28,8 +31,10 @@ async def list_issues(
     language: str | None = None,
     unassigned: bool = False,
     label: str | None = None,
+    repository: str | None = None,
+    good_first_issue: bool = False,
     limit: int = Query(20, ge=1, le=100),
-    offset: int = Query(0, ge=0),
+    offset: int = Query(0, ge=0, le=10000),
     db: AsyncSession = database_dependency,
 ):
 
@@ -39,7 +44,7 @@ async def list_issues(
             Repository,
             GitHubIssue.repository_id == Repository.id,
         )
-        .where(GitHubIssue.state == "open")
+        .where(GitHubIssue.state == "open", Repository.private.is_not(True))
     )
 
     if language:
@@ -50,6 +55,10 @@ async def list_issues(
 
     if label:
         stmt = stmt.where(GitHubIssue.labels.contains([label]))
+    if repository:
+        stmt = stmt.where(func.lower(Repository.full_name) == repository.lower())
+    if good_first_issue:
+        stmt = stmt.where(GitHubIssue.labels.contains(["good first issue"]))
 
     stmt = (
         stmt.order_by(
@@ -100,9 +109,8 @@ async def get_issue(
     db: AsyncSession = database_dependency,
 ):
 
-    issue = await db.get(
-        GitHubIssue,
-        issue_id,
+    issue = await db.scalar(
+        select(GitHubIssue).where(GitHubIssue.id == issue_id, public_catalog_issue())
     )
 
     if issue is None:

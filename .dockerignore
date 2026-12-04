@@ -1,0 +1,13 @@
+.git
+.github
+.agents
+.codex
+**/.env*
+**/__pycache__
+.venv
+.pytest_cache
+.ruff_cache
+frontend
+tests
+test-results
+**/*.log

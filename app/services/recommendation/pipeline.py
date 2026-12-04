@@ -51,7 +51,6 @@ from app.services.recommendation.scoring import (
 )
 from app.services.recommendation.verification import (
     issue_hash,
-    ranking_inputs,
     verify_candidate,
 )
 from app.services.retrieval import retrieve_issues
@@ -360,8 +359,12 @@ async def recommend(
     profile_version = None
     verification_limit = max(request.limit, settings.VERIFICATION_MAX_CANDIDATES)
 
+    preliminary = []
+    checks = {}
+    evaluations = {}
+
     async def run(client: ModelClient | None):
-        nonlocal method, profile, profile_version
+        nonlocal evaluations, profile, profile_version
         if profile is None:
             async with AsyncSessionLocal() as session:
                 stored = await get_profile(session, user_id)
@@ -396,7 +399,7 @@ async def recommend(
                 retrieval.limit,
                 max(request.limit, settings.RETRIEVAL_MIN_LOCAL_CANDIDATES),
             ),
-            verification_limit,
+            verification_limit + min(request.limit, 4),
             github_budget,
         )
         if reason:
@@ -413,14 +416,65 @@ async def recommend(
         if not eligible_candidates:
             limitations.append("No eligible candidates were found.")
             return
-        preliminary = preliminarily_select(
-            eligible_candidates, settings.RERANK_CANDIDATE_LIMIT
+        shortlist = preliminarily_select(eligible_candidates, verification_limit)
+        target = (
+            min(
+                request.limit + max(1, request.limit // 2),
+                settings.RERANK_CANDIDATE_LIMIT,
+            )
+            if client is not None
+            else request.limit
         )
+        remaining = max(0.0, deadline - clock())
+        verification_deadline = deadline - (
+            remaining * 0.55 if client is not None else min(0.25, remaining * 0.1)
+        )
+        try:
+            async with (
+                asyncio.timeout_at(verification_deadline),
+                GitHubClient() as github,
+            ):
+                for rank, candidate in shortlist:
+                    before = github_budget.attempted
+                    try:
+                        availability, latest = await verify_candidate(github, candidate)
+                    except (GitHubBudgetExceeded, GitHubRateLimitError) as exc:
+                        limitations.append(
+                            "GitHub rate limited verification."
+                            if isinstance(exc, GitHubRateLimitError)
+                            else "The shared GitHub request budget was exhausted."
+                        )
+                        break
+                    finally:
+                        metrics.verification_requests += (
+                            github_budget.attempted - before
+                        )
+                    metrics.verification_cache_hits += availability.source == "cache"
+                    metrics.verification_statuses[availability.status] = (
+                        metrics.verification_statuses.get(availability.status, 0) + 1
+                    )
+                    if (
+                        availability.status != "verified_open_unassigned"
+                        or not eligible(latest, hard)
+                    ):
+                        metrics.verification_rejections += 1
+                        continue
+                    preliminary.append((rank, latest))
+                    checks[latest.issue.id] = availability
+                    if len(preliminary) >= target:
+                        break
+        except TimeoutError:
+            limitations.append("The verification stage reached its deadline.")
+        if len(preliminary) < request.limit:
+            limitations.append(
+                "The verification stage returned fewer eligible issues than requested."
+            )
+        if not preliminary:
+            return
         ranking_start = clock()
-        evaluations = {}
         if client is not None:
-            # Keep time available for verification and retain completed batches on provider timeouts.
-            ranking_deadline = clock() + max(0, deadline - clock()) * 0.6
+            # Verification is complete. Reserve a small margin to assemble the response.
+            ranking_deadline = deadline - min(0.25, max(0, deadline - clock()) * 0.1)
             evaluations = await rerank(
                 client,
                 model_budget,
@@ -428,11 +482,17 @@ async def recommend(
                 developer,
                 preliminary,
                 deadline=ranking_deadline,
+                result_limit=request.limit,
             )
             if clock() >= ranking_deadline and len(evaluations) < len(preliminary):
                 limitations.append("Personalized ranking reached its time budget.")
         metrics.ranking_ms = round((clock() - ranking_start) * 1000, 2)
         metrics.reranked = len(evaluations)
+
+    def assemble_results():
+        nonlocal method
+        if not preliminary:
+            return
         now = datetime.now(UTC)
         if evaluations:
             method = "personalized_llm"
@@ -445,9 +505,7 @@ async def recommend(
                 evaluation = evaluations.get(candidate.issue.id)
                 if evaluation is None:
                     continue
-                if evaluation.potential_hard_constraint_conflicts or not eligible(
-                    candidate, hard
-                ):
+                if evaluation.potential_hard_constraint_conflicts:
                     metrics.rejected_by_constraints += 1
                     continue
                 scores, uncertainty = rank_scores(candidate, evaluation, now)
@@ -467,77 +525,45 @@ async def recommend(
             )
             ranked = [
                 (None, rank, candidate, None, None)
-                for rank, candidate in eligible_candidates
+                for rank, candidate in sorted(preliminary, key=lambda item: item[0])
             ]
 
-        async with GitHubClient() as github:
-            for score, rank, candidate, scores, explanation in ranked[
-                :verification_limit
-            ]:
-                if len(results) == request.limit:
-                    break
-                before = github_budget.attempted
-                try:
-                    availability, latest = await verify_candidate(github, candidate)
-                except (GitHubBudgetExceeded, GitHubRateLimitError) as exc:
-                    limitations.append(
-                        "GitHub rate limited verification."
-                        if isinstance(exc, GitHubRateLimitError)
-                        else "The shared GitHub request budget was exhausted."
-                    )
-                    break
-                finally:
-                    metrics.verification_requests += github_budget.attempted - before
-                metrics.verification_cache_hits += availability.source == "cache"
-                metrics.verification_statuses[availability.status] = (
-                    metrics.verification_statuses.get(availability.status, 0) + 1
+        for score, rank, latest, scores, explanation in ranked[: request.limit]:
+            availability = checks[latest.issue.id]
+            evaluation = evaluations.get(latest.issue.id)
+            results.append(
+                Recommendation(
+                    issue_id=latest.issue.id,
+                    issue_content_hash=issue_hash(latest.issue),
+                    number=latest.issue.number,
+                    title=latest.issue.title,
+                    url=latest.issue.html_url,
+                    repository=RepositoryData.model_validate(
+                        latest.repository.model_dump()
+                    ),
+                    labels=latest.issue.labels,
+                    overall_match_score=score,
+                    scores=scores,
+                    explanation=explanation,
+                    matching_skills=evaluation.matching_skills if evaluation else [],
+                    potential_missing_skills=evaluation.potential_missing_skills
+                    if evaluation
+                    else [],
+                    learning_opportunities=evaluation.learning_opportunities
+                    if evaluation
+                    else [],
+                    estimated_difficulty=evaluation.estimated_difficulty
+                    if evaluation
+                    else "unknown",
+                    availability=availability,
+                    ranking_method=method,
+                    hybrid_rank=rank,
+                    rrf_score=latest.combined_score,
                 )
-                if (
-                    availability.status != "verified_open_unassigned"
-                    or not eligible(latest, hard)
-                    or (
-                        scores is not None
-                        and ranking_inputs(latest) != ranking_inputs(candidate)
-                    )
-                ):
-                    metrics.verification_rejections += 1
-                    continue
-                evaluation = evaluations.get(candidate.issue.id)
-                results.append(
-                    Recommendation(
-                        issue_id=latest.issue.id,
-                        issue_content_hash=issue_hash(latest.issue),
-                        number=latest.issue.number,
-                        title=latest.issue.title,
-                        url=latest.issue.html_url,
-                        repository=RepositoryData.model_validate(
-                            latest.repository.model_dump()
-                        ),
-                        labels=latest.issue.labels,
-                        overall_match_score=score,
-                        scores=scores,
-                        explanation=explanation,
-                        matching_skills=evaluation.matching_skills
-                        if evaluation
-                        else [],
-                        potential_missing_skills=evaluation.potential_missing_skills
-                        if evaluation
-                        else [],
-                        learning_opportunities=evaluation.learning_opportunities
-                        if evaluation
-                        else [],
-                        estimated_difficulty=evaluation.estimated_difficulty
-                        if evaluation
-                        else "unknown",
-                        availability=availability,
-                        ranking_method=method,
-                        hybrid_rank=rank,
-                        rrf_score=candidate.combined_score,
-                    )
-                )
-        if len(results) < request.limit:
+            )
+        if len(results) < request.limit and len(preliminary) >= request.limit:
             limitations.append(
-                "The verification stage returned fewer eligible issues than requested."
+                "Too few verified issues had an eligible personalized evaluation."
             )
 
     try:
@@ -559,6 +585,7 @@ async def recommend(
         limitations.append("The recommendation request reached its shared deadline.")
     finally:
         github_request_budget.reset(budget_token)
+        assemble_results()
         elapsed = round((clock() - started) * 1000, 2)
         logger.info(
             "recommendation_request %s",

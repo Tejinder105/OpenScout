@@ -2,7 +2,7 @@ from functools import lru_cache
 from math import isclose
 from typing import Literal
 
-from pydantic import Field, SecretStr, model_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import (
     BaseSettings,
     SettingsConfigDict,
@@ -16,6 +16,23 @@ class Settings(BaseSettings):
     APP_NAME: str = "OpenScout AI"
 
     DATABASE_URL: str
+    DATABASE_POOL_SIZE: int = Field(default=5, ge=1)
+    DATABASE_MAX_OVERFLOW: int = Field(default=5, ge=0)
+    DEV_SESSION_CREATION_ENABLED: bool = True
+    ANONYMOUS_AGENT_ENABLED: bool = True
+    CATALOG_AUTH_REQUIRED: bool = False
+    GITHUB_OAUTH_CLIENT_ID: str = ""
+    GITHUB_OAUTH_CLIENT_SECRET: SecretStr = SecretStr("")
+    GITHUB_OAUTH_CALLBACK_URL: str = ""
+    GITHUB_OAUTH_ALLOWED_IDS: str = ""
+
+    @field_validator("DATABASE_URL")
+    @classmethod
+    def async_database_url(cls, value: str) -> str:
+        scheme, separator, address = value.partition("://")
+        if separator and scheme in {"postgres", "postgresql"}:
+            return "postgresql+asyncpg://" + address
+        return value
 
     GITHUB_TOKEN: str = ""
     GITHUB_API_URL: str = "https://api.github.com"

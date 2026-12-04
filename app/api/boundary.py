@@ -87,6 +87,7 @@ EXPENSIVE_PATHS = {
     "/api/agent/chat",
     "/api/recommendations",
     "/api/auth/sessions",
+    "/api/auth/github",
 }
 
 
@@ -105,8 +106,14 @@ class RequestBoundary(BaseHTTPMiddleware):
         github_ctx = github_http_client.set(
             getattr(request.app.state, "github_http", None)
         )
-        expensive = (
-            request.method == "POST" and request.url.path.rstrip("/") in EXPENSIVE_PATHS
+        path = request.scope["path"]
+        root_path = request.scope.get("root_path", "").rstrip("/")
+        if root_path and path.startswith(root_path + "/"):
+            path = path[len(root_path) :]
+        path = path.rstrip("/")
+        expensive = (request.method == "POST" and path in EXPENSIVE_PATHS) or (
+            request.method == "GET"
+            and (path == "/api/issues" or path.startswith("/api/issues/"))
         )
         admitted = False
         try:
@@ -161,6 +168,8 @@ class RequestBoundary(BaseHTTPMiddleware):
             github_http_client.reset(github_ctx)
 
         response.headers.setdefault("X-Request-ID", request.state.request_id)
+        if "authorization" in request.headers:
+            response.headers["Cache-Control"] = "no-store"
         route = request.scope.get("route")
         logger.info(
             "http_request %s",

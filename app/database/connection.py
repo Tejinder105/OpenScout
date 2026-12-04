@@ -16,6 +16,8 @@ engine = create_async_engine(
     echo=False,
     hide_parameters=True,
     pool_timeout=5,
+    pool_size=settings.DATABASE_POOL_SIZE,
+    max_overflow=settings.DATABASE_MAX_OVERFLOW,
 )
 instrument_database(engine)
 

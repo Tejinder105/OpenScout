@@ -67,6 +67,7 @@ async def root():
 
 
 @app.get("/health")
+@app.get("/ready")
 async def health():
     try:
         async with engine.connect() as connection:
@@ -82,3 +83,8 @@ async def health():
             status_code=503,
             detail="Database unavailable",
         ) from exc
+
+
+@app.get("/live")
+async def liveness():
+    return {"status": "healthy"}

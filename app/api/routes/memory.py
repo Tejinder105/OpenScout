@@ -3,7 +3,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Query, Response
 from pydantic import ValidationError
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 
 from app.api.routes.auth import Authenticated
 from app.database.connection import AsyncSessionLocal
@@ -23,6 +23,7 @@ from app.database.memory_models import (
     PreferenceHistory,
 )
 from app.schemas.memory import (
+    ChatResponse,
     ConversationCreate,
     ConversationPatch,
     ConversationView,
@@ -171,19 +172,46 @@ async def list_messages(
         async with AsyncSessionLocal() as db:
             # The ownership join also guards access if a conversation is deleted concurrently.
             await owned_conversation(db, identity.user_id, conversation_id)
-            return (
-                await db.scalars(
-                    select(ConversationMessage)
-                    .join(Conversation)
-                    .where(
-                        Conversation.user_id == identity.user_id,
-                        ConversationMessage.conversation_id == conversation_id,
-                        ConversationMessage.sequence_number > after_sequence,
-                    )
-                    .order_by(ConversationMessage.sequence_number)
-                    .limit(limit)
+            rows = await db.execute(
+                select(ConversationMessage, ChatReceipt.response)
+                .select_from(ConversationMessage)
+                .join(
+                    Conversation, Conversation.id == ConversationMessage.conversation_id
                 )
-            ).all()
+                .outerjoin(
+                    ChatReceipt,
+                    (ChatReceipt.id == ConversationMessage.request_id)
+                    & (ChatReceipt.user_id == Conversation.user_id)
+                    & (ConversationMessage.role == "assistant"),
+                )
+                .where(
+                    Conversation.user_id == identity.user_id,
+                    ConversationMessage.conversation_id == conversation_id,
+                    ConversationMessage.sequence_number > after_sequence,
+                )
+                .order_by(ConversationMessage.sequence_number)
+                .limit(limit)
+            )
+            messages = []
+            for message, payload in rows:
+                view = MessageView.model_validate(message)
+                if payload:
+                    try:
+                        reply = ChatResponse.model_validate(payload)
+                    except ValidationError:
+                        # Earlier receipts can have a different response shape.
+                        pass
+                    else:
+                        view = view.model_copy(
+                            update={
+                                "recommendation": reply.recommendation,
+                                "candidates": reply.candidates,
+                                "warnings": reply.warnings,
+                                "clarification_question": reply.clarification_question,
+                            }
+                        )
+                messages.append(view)
+            return messages
     except MissingRecord as exc:
         raise http_error(exc) from None
 
@@ -222,4 +250,19 @@ async def delete_conversation(conversation_id: UUID, identity: Authenticated):
             await db.delete(row)
     except MissingRecord as exc:
         raise http_error(exc) from None
+    return Response(status_code=204)
+
+
+@conversation_router.delete("", status_code=204)
+async def clear_conversations(identity: Authenticated):
+    async with AsyncSessionLocal.begin() as db:
+        await lock_owner(db, identity.user_id)
+        await db.execute(
+            update(ChatReceipt)
+            .where(ChatReceipt.user_id == identity.user_id)
+            .values(finished=True, response=None)
+        )
+        await db.execute(
+            delete(Conversation).where(Conversation.user_id == identity.user_id)
+        )
     return Response(status_code=204)

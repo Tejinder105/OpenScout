@@ -1,4 +1,4 @@
-name: Backend CI
+name: OpenScout CI
 
 on:
   pull_request:
@@ -50,6 +50,23 @@ jobs:
         with:
           name: backend-test-results
           path: test-results/
+
+  frontend:
+    runs-on: ubuntu-latest
+    container: node:22-bookworm
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
 
   live-reranker:
     if: github.event_name == 'workflow_dispatch' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && inputs.live_reranker

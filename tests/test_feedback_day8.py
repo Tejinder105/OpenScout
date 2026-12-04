@@ -269,3 +269,62 @@ async def test_graded_metrics_keep_unjudged_candidates_distinct():
     assert result["unjudged_returned"] == 1
     assert result["judged_at_10"] == pytest.approx(2 / 3)
     assert result["recall_at_20_pool"] == 0.5
+
+
+async def test_readiness_openapi_and_mount_safe_admission(monkeypatch):
+    api = app.openapi()["paths"]
+    assert {} in api["/api/agent/chat"]["post"]["security"]
+    assert api["/api/profile"]["get"]["security"] == [{"HTTPBearer": []}]
+    assert "200" in api["/api/feedback"]["post"]["responses"]
+    assert api["/api/recommendations"]["post"]["security"] == [{"HTTPBearer": []}]
+    monkeypatch.setattr(settings, "EXPENSIVE_REQUESTS_PER_MINUTE", 1)
+    transport = httpx.ASGITransport(
+        app=app, root_path="/backend", client=("198.51.100.90", 9000)
+    )
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        denied = await client.post(
+            "/backend/api/recommendations", json={"query": "FastAPI"}
+        )
+        limited = await client.get("/backend/api/issues/stats")
+    assert denied.status_code == 401
+    assert limited.status_code == 429 and limited.headers["Retry-After"]
+
+
+async def test_readiness_private_catalog_and_private_cache_headers(
+    feedback_db, monkeypatch
+):
+    from app.api.routes import memory
+    from app.database.connection import get_db
+    from app.database.repository import mark_repository_private
+
+    client, sessions = feedback_db
+    monkeypatch.setattr(memory, "AsyncSessionLocal", sessions)
+
+    async def use_fixture_db():
+        async with sessions() as db:
+            yield db
+
+    app.dependency_overrides[get_db] = use_fixture_db
+    try:
+        _, headers = await account(client)
+        profile = await client.get("/api/profile", headers=headers)
+        conversation = await client.post(
+            "/api/conversations", headers=headers, json={"title": "Readiness"}
+        )
+        assert profile.status_code == 200 and conversation.status_code == 201
+        history = await client.get("/api/conversations", headers=headers)
+        for response in (profile, conversation, history):
+            assert response.headers["Cache-Control"] == "no-store"
+        assert (await client.get("/api/issues/1")).status_code == 200
+        async with sessions.begin() as db:
+            await mark_repository_private(db, 1)
+        assert (await client.get("/api/issues/1")).status_code == 404
+        catalog = await client.get("/api/issues")
+        assert all(item["repository_id"] != 1 for item in catalog.json())
+        async with sessions() as db:
+            rows = await keyword_candidates(
+                db, ConstrainedRetrievalRequest(query="FastAPI")
+            )
+        assert not any(row.issue_id == 1 for row in rows)
+    finally:
+        app.dependency_overrides.pop(get_db)

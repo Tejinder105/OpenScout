@@ -1,6 +1,46 @@
 # OpenScout AI
 
-OpenScout ingests GitHub issues into PostgreSQL through seed ingestion, demand-driven search, and incremental repository sync. The Day 3 embedding worker runs independently of those paths and the FastAPI requests.
+OpenScout helps developers find open-source GitHub issues that fit their skills, interests, and learning goals. It remembers preferences across conversations, explains personalized matches using issue evidence, and reports when GitHub availability was checked. The browser workspace includes catalog search, conversation history, profile controls, bookmarks, and recommendation feedback.
+
+## Quick start
+
+Copy `.env.example` to `.env` at the repository root. Supply a GitHub token to fetch public issues and configure the desired agent provider for chat. Keep the PostgreSQL credentials already used by your database if you have an existing Compose volume.
+
+```sh
+docker compose up --build
+```
+
+Open [OpenScout locally](http://localhost:3000). Development sign-in is enabled in the example configuration. The migration service applies the schema before FastAPI starts. Local FastAPI serves [interactive API docs](http://localhost:8000/docs) and [OpenAPI JSON](http://localhost:8000/openapi.json). To run services directly, see [deployment and local development](docs/deployment.md).
+
+## System architecture
+
+```mermaid
+flowchart LR
+  Browser["Browser"] -->|HTTPS and session cookie| Next["Next.js workspace and API proxy"]
+  Browser -->|GitHub OAuth with PKCE| GitHub["GitHub"]
+  Next -->|Private HTTP and session bearer| API["FastAPI"]
+  API -->|Issue data and availability| GitHub
+  API -->|Bounded model requests| Model["Configured LLM provider"]
+  API -->|Catalog, identity, and memory| DB[("PostgreSQL and pgvector")]
+  Cron["Maintenance job"] -->|Sync and embeddings| DB
+  Cron -->|Public issue updates| GitHub
+```
+
+```mermaid
+flowchart LR
+  Chat["Developer request"] --> Context["Conversation context and profile"]
+  Context --> Agent["Bounded tool-calling agent"]
+  Agent --> Retrieval["Keyword and vector retrieval"]
+  Retrieval -->|Insufficient local coverage| Discovery["Bounded GitHub discovery"]
+  Discovery --> Retrieval
+  Retrieval --> Verify["Check GitHub availability and current requirements"]
+  Verify --> Rank["Rank verified issues using refreshed data"]
+  Rank --> Cards["Results, evidence, and feedback"]
+```
+
+The Next.js App Router frontend uses TypeScript, Tailwind, shadcn/ui, TanStack Query, React Hook Form, and Zod. FastAPI uses SQLAlchemy, Alembic, PostgreSQL, pgvector, and a pinned CPU sentence-transformer model.
+
+See the [Day 9 implementation status](docs/day9-implementation.md), [deployment guide](docs/deployment.md), and [demo script](docs/demo.md). The [Day 8 evaluation](docs/day8-report.md) records historical measurements and fixture limitations.
 
 ## Issue embeddings
 
@@ -693,3 +733,15 @@ separate provider measurements.
 GitHub Actions runs locked dependencies, migrations, lint, formatting, coverage,
 and tests on pull requests. The live job requires explicit dispatch on the default branch.
 [uv CI setup](https://docs.astral.sh/uv/guides/integration/github/)
+
+## Backend readiness for frontend integration
+
+The [backend readiness audit](docs/backend-readiness.md) records the verified
+API contract, availability and cache protections, resource limits, and the
+remaining checks for public deployment.
+
+## Frontend development
+
+The [frontend README](frontend/README.md) describes how to run the Next.js
+workspace alongside FastAPI. The starter screen uses the public issue catalog
+and hybrid retrieval.

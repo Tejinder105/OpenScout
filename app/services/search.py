@@ -11,6 +11,7 @@ from app.database.models import GitHubIssue, Repository
 from app.database.repository import (
     get_issues_by_ids,
     mark_issues_accessed,
+    mark_repository_private,
     upsert_issues,
     upsert_repository,
 )
@@ -22,6 +23,7 @@ from app.services.cache import get_cached_search, save_cached_search
 from app.services.github import (
     GitHubBudgetExceeded,
     GitHubClient,
+    GitHubPrivateRepositoryError,
     github_request_budget,
     normalize_issue,
 )
@@ -157,6 +159,7 @@ async def search_issues(
 
     increment("search_cache_misses")
     repositories = []
+    private_repositories = set()
     partial_reason = None
     normalized_by_position: dict[int, IssueData] = {}
     async with GitHubClient() as github:
@@ -196,6 +199,9 @@ async def search_issues(
                     continue
                 try:
                     repository = await github.get_repository(owner, repo)
+                except GitHubPrivateRepositoryError as exc:
+                    private_repositories.add(exc.repository_id)
+                    continue
                 except GitHubBudgetExceeded:
                     partial_reason = "github_budget_exhausted"
                     continue
@@ -214,6 +220,8 @@ async def search_issues(
         normalized_by_position[position] for position in sorted(normalized_by_position)
     ]
     async with AsyncSessionLocal.begin() as session:
+        for repository_id in sorted(private_repositories):
+            await mark_repository_private(session, repository_id)
         known_ids = {repo.id for repo in known.values()} & {
             issue.repository_id for issue in normalized_issues
         }

@@ -1,9 +1,10 @@
 import asyncio
 
 import httpx
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 
 from app.api.boundary import ApplicationError
+from app.api.routes.auth import authenticated
 from app.config import settings
 from app.schemas.retrieval import RetrievalRequest, RetrievalResponse
 from app.schemas.search import SearchRequest, SearchResponse
@@ -19,7 +20,10 @@ from app.services.retrieval import retrieve_issues
 from app.services.search import search_issues
 
 router = APIRouter(
-    prefix="/api/search", tags=["GitHub Issues"], max_body_size=16 * 1024
+    prefix="/api/search",
+    tags=["GitHub Issues"],
+    max_body_size=16 * 1024,
+    dependencies=[Depends(authenticated)] if settings.CATALOG_AUTH_REQUIRED else [],
 )
 
 

@@ -37,6 +37,12 @@ class GitHubBudgetExceeded(RuntimeError):
     pass
 
 
+class GitHubPrivateRepositoryError(ValueError):
+    def __init__(self, repository_id: int):
+        super().__init__("GitHub repository is private")
+        self.repository_id = repository_id
+
+
 def normalize_issue(
     raw: dict,
     repository_id: int,
@@ -111,6 +117,7 @@ class GitHubClient:
         shared = github_http_client.get()
         self.client = shared if shared is not None else make_http_client()
         self.owns_client = shared is None
+        self._issue_repositories: dict[tuple[str, str], RepositoryData] = {}
 
     async def __aenter__(self):
         return self
@@ -188,7 +195,9 @@ class GitHubClient:
         repo: str,
     ) -> RepositoryData:
 
-        return await self._get_repository(f"/repos/{owner}/{repo}")
+        repository = await self._get_repository(f"/repos/{owner}/{repo}")
+        self._issue_repositories[(owner.casefold(), repo.casefold())] = repository
+        return repository
 
     async def get_repository_by_id(self, repository_id: int) -> RepositoryData:
         return await self._get_repository(f"/repositories/{repository_id}")
@@ -197,8 +206,10 @@ class GitHubClient:
         response = await self._get(path)
 
         data = response.json()
-        if data.get("private"):
-            raise ValueError("Private repositories are not supported")
+        if data.get("private") is True:
+            raise GitHubPrivateRepositoryError(data["id"])
+        if data.get("private") is not False:
+            raise ValueError("GitHub repository visibility is unknown")
 
         return RepositoryData(
             id=data["id"],
@@ -358,7 +369,13 @@ class GitHubClient:
         number: int,
         repository_id: int,
     ) -> IssueData | None:
-        return (await self.get_issue_snapshot(owner, repo, number, repository_id)).issue
+        snapshot = await self.get_issue_snapshot(owner, repo, number, repository_id)
+        if snapshot.repository and (
+            snapshot.repository.get("archived") is True
+            or snapshot.repository.get("has_issues") is False
+        ):
+            return None
+        return snapshot.issue
 
     async def get_issue_snapshot(
         self,
@@ -371,13 +388,41 @@ class GitHubClient:
     ) -> IssueSnapshot:
         path = f"/repos/{owner}/{repo}/issues/{number}"
         response = await self._get(path, **({"etag": etag} if etag else {}))
-        if response.status_code == 304:
-            return IssueSnapshot(None, etag, not_modified=True)
-        raw = response.json()
+        unchanged = response.status_code == 304
+        raw = {} if unchanged else response.json()
+        if "pull_request" in raw:
+            return IssueSnapshot(None, response.headers.get("etag"))
+        if not unchanged and (
+            not isinstance(raw.get("locked"), bool)
+            or not isinstance(raw.get("assignees"), list)
+        ):
+            raise ValueError("GitHub issue availability fields are missing or invalid")
+
+        # Issue responses may omit repository metadata, including on HTTP 304.
+        # Do not accept content readable only through a token with private access.
+        repository_data = raw.get("repository")
+        if isinstance(repository_data, dict) and repository_data.get("private") is True:
+            raise GitHubPrivateRepositoryError(repository_data.get("id", repository_id))
+        if not (
+            isinstance(repository_data, dict)
+            and repository_data.get("id") == repository_id
+            and repository_data.get("private") is False
+            and isinstance(repository_data.get("archived"), bool)
+        ):
+            key = (owner.casefold(), repo.casefold())
+            repository = self._issue_repositories.get(key)
+            if repository is None:
+                repository = await self.get_repository(owner, repo)
+            if repository.id != repository_id or repository.archived is None:
+                raise ValueError(
+                    "GitHub repository identity or archive status could not be verified"
+                )
+            repository_data = repository.model_dump(exclude_none=True)
         return IssueSnapshot(
-            normalize_issue(raw, repository_id),
-            response.headers.get("etag"),
-            repository=raw.get("repository"),
+            None if unchanged else normalize_issue(raw, repository_id),
+            etag if unchanged else response.headers.get("etag"),
+            not_modified=unchanged,
+            repository=repository_data,
         )
 
 

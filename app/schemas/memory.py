@@ -6,6 +6,7 @@ from pydantic import ConfigDict, Field, StringConstraints, model_validator
 
 from app.config import settings
 from app.schemas.agent import (
+    AgentCandidate,
     AgentModel,
     AgentResponse,
     Language,
@@ -146,6 +147,24 @@ class SignUp(AgentModel):
     display_name: DisplayName | None = None
 
 
+class GitHubOAuthExchange(AgentModel):
+    code: Annotated[
+        str,
+        StringConstraints(min_length=1, max_length=200, pattern=r"^[A-Za-z0-9_-]+$"),
+    ]
+    code_verifier: Annotated[
+        str,
+        StringConstraints(min_length=43, max_length=128, pattern=r"^[A-Za-z0-9._~-]+$"),
+    ]
+
+
+class AccountView(AgentModel):
+    id: UUID
+    github_username: str | None
+    display_name: str | None
+    github_verified: bool
+
+
 class SessionView(AgentModel):
     user_id: UUID
     access_token: str
@@ -181,6 +200,10 @@ class MessageView(AgentModel):
     sequence_number: int
     request_id: UUID
     created_at: datetime
+    recommendation: RecommendationResponse | None = None
+    candidates: list[AgentCandidate] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+    clarification_question: str | None = None
 
 
 class ConversationSummary(AgentModel):

@@ -4,6 +4,8 @@ import logging
 import re
 from dataclasses import dataclass
 
+from pydantic import ValidationError
+
 from app.config import settings
 from app.schemas.agent import DeveloperPreferences
 from app.schemas.recommendation import CandidateEvaluation, EvaluationBatch
@@ -285,6 +287,53 @@ def validate_evaluations(
     return accepted
 
 
+def parse_evaluations(
+    text: str, supplied: list[dict], profile: DeveloperPreferences
+) -> dict[int, CandidateEvaluation]:
+    try:
+        batch = EvaluationBatch.model_validate_json(text)
+    except ValidationError:
+        payload = json.loads(text)
+        if not isinstance(payload, dict) or set(payload) != {"evaluations"}:
+            raise ValueError("Invalid evaluation response")
+        rows = payload["evaluations"]
+        if not isinstance(rows, list) or len(rows) != len(supplied):
+            raise ValueError("Candidate ID coverage mismatch")
+        expected = {row["id"]: row for row in supplied}
+        seen = set()
+        valid = []
+        rejected = {}
+        for row in rows:
+            issue_id = row.get("issue_id") if isinstance(row, dict) else None
+            if (
+                type(issue_id) is not int
+                or issue_id not in expected
+                or issue_id in seen
+            ):
+                raise ValueError("Candidate ID coverage mismatch")
+            seen.add(issue_id)
+            try:
+                valid.append(CandidateEvaluation.model_validate(row))
+            except ValidationError:
+                rejected[issue_id] = "Invalid structured fields"
+        accepted = {}
+        if valid:
+            try:
+                accepted = validate_evaluations(
+                    EvaluationBatch(evaluations=valid),
+                    [expected[item.issue_id] for item in valid],
+                    profile,
+                    omit_unsupported=True,
+                )
+            except InvalidEvaluations as exc:
+                accepted = exc.accepted
+                rejected.update(exc.rejected)
+        if rejected:
+            raise InvalidEvaluations(accepted, rejected) from None
+        return accepted
+    return validate_evaluations(batch, supplied, profile, omit_unsupported=True)
+
+
 async def rerank(
     client: ModelClient,
     budget: ModelBudget,
@@ -293,10 +342,13 @@ async def rerank(
     candidates: list[tuple[int, RetrievedIssue]],
     *,
     deadline: float | None = None,
+    result_limit: int | None = None,
 ) -> dict[int, CandidateEvaluation]:
     batch_size = min(
         settings.RERANK_BATCH_SIZE, max(1, settings.RERANK_MAX_OUTPUT_TOKENS // 200)
     )
+    if result_limit is not None:
+        batch_size = min(batch_size, max(4, result_limit + 1))
     results = {}
     for offset in range(0, len(candidates), batch_size):
         supplied = [
@@ -324,12 +376,7 @@ async def rerank(
                     )
                 if not turn.completed or turn.calls:
                     raise ValueError("Incomplete structured evaluation")
-                batch = EvaluationBatch.model_validate_json(turn.text)
-                results.update(
-                    validate_evaluations(
-                        batch, supplied, profile, omit_unsupported=True
-                    )
-                )
+                results.update(parse_evaluations(turn.text, supplied, profile))
                 break
             except InvalidEvaluations as exc:
                 results.update(exc.accepted)
@@ -343,7 +390,7 @@ async def rerank(
                 supplied = [row for row in supplied if row["id"] in exc.rejected]
                 instructions = (
                     RUBRIC
-                    + "\nCorrect these grounding failures in the remaining batch: "
+                    + "\nCorrect these failures in the remaining batch: "
                     + ", ".join(failures)
                     + ". Copy exact excerpts, omit unsupported skill names, "
                     "and use unknown difficulty unless it is explicitly supported."
@@ -359,7 +406,10 @@ async def rerank(
                 )
             except RetryableProviderError:
                 logger.info("recommendation_rerank_transient_provider_failure")
-            except (ProviderError, TimeoutError):
+            except TimeoutError:
+                logger.info("recommendation_rerank_timeout")
+                return results
+            except ProviderError:
                 logger.info("recommendation_rerank_provider_unavailable")
                 return results
     return results

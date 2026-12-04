@@ -8,13 +8,17 @@ from sqlalchemy import func, or_, select, update
 from app.config import settings
 from app.database.connection import AsyncSessionLocal
 from app.database.models import GitHubIssue, Repository
-from app.database.repository import upsert_issues, upsert_repository
-from app.services.github import GitHubClient
+from app.database.repository import (
+    mark_repository_private,
+    upsert_issues,
+    upsert_repository,
+)
+from app.services.github import GitHubClient, GitHubPrivateRepositoryError
 
 logger = logging.getLogger(__name__)
 
 
-async def get_repositories_for_sync() -> list[Repository]:
+async def get_repositories_for_sync(limit: int | None = None) -> list[Repository]:
     cutoff = datetime.now(UTC) - timedelta(hours=settings.SYNC_INTERVAL_HOURS)
     stmt = (
         select(Repository)
@@ -26,6 +30,8 @@ async def get_repositories_for_sync() -> list[Repository]:
         )
         .order_by(Repository.last_synced_at.nulls_first(), Repository.id)
     )
+    if limit is not None:
+        stmt = stmt.limit(limit)
     async with AsyncSessionLocal() as session:
         return list(await session.scalars(stmt))
 
@@ -48,7 +54,19 @@ async def sync_repository(github: GitHubClient, repository: Repository) -> int:
     since -= timedelta(minutes=settings.SYNC_OVERLAP_MINUTES)
 
     owner, repo = repository.full_name.split("/", 1)
-    remote = await github.get_repository(owner, repo)
+    try:
+        remote = await github.get_repository(owner, repo)
+    except GitHubPrivateRepositoryError as exc:
+        if exc.repository_id != repository_id:
+            raise
+        async with AsyncSessionLocal.begin() as session:
+            await mark_repository_private(session, repository_id)
+            await session.execute(
+                update(Repository)
+                .where(Repository.id == repository_id)
+                .values(last_synced_at=started_at)
+            )
+        return 0
     if remote.id != repository_id:
         raise ValueError("GitHub repository ID does not match the stored repository")
 
@@ -105,7 +123,7 @@ async def issue_availability(
         stmt = (
             select(GitHubIssue.number, Repository.id, Repository.full_name)
             .join(Repository, GitHubIssue.repository_id == Repository.id)
-            .where(GitHubIssue.id == issue_id)
+            .where(GitHubIssue.id == issue_id, Repository.private.is_not(True))
         )
         result = await session.execute(stmt)
         row = result.one_or_none()
@@ -117,6 +135,11 @@ async def issue_availability(
     async with GitHubClient() as github:
         try:
             updated_issue = await github.get_issue(owner, repo, number, repository_id)
+        except GitHubPrivateRepositoryError as exc:
+            if exc.repository_id == repository_id:
+                async with AsyncSessionLocal.begin() as session:
+                    await mark_repository_private(session, repository_id)
+            return "inaccessible"
         except httpx.HTTPStatusError as exc:
             if exc.response.status_code in (404, 410):
                 return "unavailable"

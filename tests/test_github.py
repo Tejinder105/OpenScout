@@ -60,3 +60,61 @@ def test_normalize_issue_marks_assigned_issues(raw_issue):
     issue = normalize_issue(raw_issue, repository_id=42)
     assert issue is not None
     assert issue.assigned
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "case", ["public", "private", "malformed", "conditional_archived"]
+)
+async def test_snapshot_requires_current_repository_and_availability(raw_issue, case):
+    import httpx
+
+    from app.config import settings
+    from app.services.github import GitHubClient, GitHubPrivateRepositoryError
+
+    requests = []
+
+    def respond(request):
+        requests.append(request.url.path)
+        if "/issues/" in request.url.path:
+            if case == "conditional_archived":
+                assert request.headers["If-None-Match"] == '"previous"'
+                return httpx.Response(304)
+            if case == "malformed":
+                return httpx.Response(200, json=raw_issue)
+            return httpx.Response(200, json={**raw_issue, "locked": False})
+        return httpx.Response(
+            200,
+            json={
+                "id": 42,
+                "full_name": "owner/repo",
+                "private": case == "private",
+                "archived": case == "conditional_archived",
+                "html_url": "https://github.com/owner/repo",
+                "has_issues": True,
+            },
+        )
+
+    async with GitHubClient() as github:
+        await github.client.aclose()
+        github.client = httpx.AsyncClient(
+            base_url=settings.GITHUB_API_URL, transport=httpx.MockTransport(respond)
+        )
+        if case == "private":
+            with pytest.raises(GitHubPrivateRepositoryError):
+                await github.get_issue_snapshot("owner", "repo", 5, 42)
+        elif case == "malformed":
+            with pytest.raises(ValueError, match="availability"):
+                await github.get_issue_snapshot("owner", "repo", 5, 42)
+        elif case == "public":
+            for _ in range(2):
+                snapshot = await github.get_issue_snapshot("owner", "repo", 5, 42)
+                assert snapshot.issue.id == 101
+                assert snapshot.repository["private"] is False
+            assert requests.count("/repos/owner/repo") == 1
+        else:
+            snapshot = await github.get_issue_snapshot(
+                "owner", "repo", 5, 42, etag='"previous"'
+            )
+            assert snapshot.not_modified and snapshot.repository["archived"] is True
+            assert requests.count("/repos/owner/repo") == 1

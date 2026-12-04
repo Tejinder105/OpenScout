@@ -14,16 +14,23 @@ from app.database.feedback import (
     owned_feedback,
     update_feedback,
 )
-from app.database.feedback_models import RecommendationFeedback
+from app.database.feedback_models import RecommendationFeedback, RecommendationItem
+from app.schemas.errors import ErrorEnvelope
 from app.schemas.feedback import (
     FeedbackCreate,
     FeedbackPage,
     FeedbackPatch,
     FeedbackReasonCount,
+    FeedbackType,
     FeedbackView,
 )
 
-router = APIRouter(prefix="/api/feedback", tags=["Feedback"], max_body_size=8 * 1024)
+router = APIRouter(
+    prefix="/api/feedback",
+    tags=["Feedback"],
+    max_body_size=8 * 1024,
+    responses={404: {"model": ErrorEnvelope}, 409: {"model": ErrorEnvelope}},
+)
 
 
 def feedback_error(exc: FeedbackConflict | FeedbackMissing):
@@ -36,7 +43,12 @@ def feedback_error(exc: FeedbackConflict | FeedbackMissing):
     return ApplicationError(409, "feedback_conflict", str(exc))
 
 
-@router.post("", status_code=201, response_model=FeedbackView)
+@router.post(
+    "",
+    status_code=201,
+    response_model=FeedbackView,
+    responses={200: {"model": FeedbackView, "description": "Idempotent replay"}},
+)
 async def create(payload: FeedbackCreate, response: Response, identity: Authenticated):
     try:
         async with AsyncSessionLocal.begin() as db:
@@ -55,12 +67,27 @@ async def history(
     response: Response,
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
     offset: Annotated[int, Query(ge=0, le=10000)] = 0,
+    recommendation_item_id: UUID | None = None,
+    feedback_type: FeedbackType | None = None,
 ):
+    filters = [RecommendationFeedback.user_id == identity.user_id]
+    if recommendation_item_id is not None:
+        filters.append(
+            RecommendationFeedback.recommendation_item_id == recommendation_item_id
+        )
+    if feedback_type is not None:
+        filters.append(RecommendationFeedback.feedback_type == feedback_type)
     async with AsyncSessionLocal() as db:
         rows = list(
-            await db.scalars(
-                select(RecommendationFeedback)
-                .where(RecommendationFeedback.user_id == identity.user_id)
+            await db.execute(
+                select(RecommendationFeedback, RecommendationItem.snapshot)
+                .select_from(RecommendationFeedback)
+                .join(
+                    RecommendationItem,
+                    RecommendationItem.id
+                    == RecommendationFeedback.recommendation_item_id,
+                )
+                .where(*filters)
                 .order_by(
                     RecommendationFeedback.created_at.desc(),
                     RecommendationFeedback.id.desc(),
@@ -71,7 +98,15 @@ async def history(
         )
     response.headers["Cache-Control"] = "no-store"
     return FeedbackPage(
-        items=[FeedbackView.model_validate(row) for row in rows[:limit]],
+        items=[
+            FeedbackView.model_validate(row).model_copy(
+                update={
+                    "issue_title": snapshot.get("title"),
+                    "issue_url": snapshot.get("url"),
+                }
+            )
+            for row, snapshot in rows[:limit]
+        ],
         limit=limit,
         offset=offset,
         has_more=len(rows) > limit,

@@ -308,6 +308,29 @@ def test_repository_refresh_uses_verified_language():
     )
 
 
+def test_repository_refresh_preserves_known_optional_metadata():
+    repository = candidate().repository.model_copy(
+        update={
+            "private": False,
+            "archived": False,
+            "has_issues": True,
+            "pushed_at": NOW,
+        }
+    )
+    assert (
+        verification.updated_repository(
+            repository,
+            {
+                "id": repository.id,
+                "private": False,
+                "has_issues": None,
+                "pushed_at": None,
+            },
+        )
+        is None
+    )
+
+
 @pytest.mark.asyncio
 async def test_grounding_retry_keeps_valid_candidates():
     class MixedOutput:
@@ -480,17 +503,28 @@ async def test_personalization_replacement_and_changed_content(
         if row.issue.id == 3:
             return available().model_copy(update={"status": "assigned"}), row
         if row.issue.id == 4:
-            changed = row.issue.model_copy(update={"body": "New scope"})
+            changed = row.issue.model_copy(
+                update={"title": "Updated backend examples", "body": "New scope"}
+            )
             return available(), row.model_copy(update={"issue": changed})
         return available(), row
 
     monkeypatch.setattr(pipeline, "verify_candidate", verify)
-    for skill, expected in [("FastAPI", [1, 2, 5]), ("SQLAlchemy", [2, 1, 5])]:
+
+    class CheckedBatchModel(RerankModel):
+        async def respond(self, instructions, items, schema, tools):
+            rows = json.loads(items[0]["content"])["candidate_issues"]
+            assert 3 not in {row["id"] for row in rows}
+            refreshed = next(row for row in rows if row["id"] == 4)
+            assert refreshed["body"] == "New scope"
+            return await super().respond(instructions, items, schema, tools)
+
+    for skill, expected in [("FastAPI", [1, 2, 4]), ("SQLAlchemy", [2, 1, 4])]:
         result = await pipeline.recommend(
             uuid4(),
             RecommendationRequest(query="Backend enhancements", limit=3),
             profile=ProfilePreferences(skills=[skill], learning_goals=["pytest"]),
-            model=RerankModel(bad_attempts=1),
+            model=CheckedBatchModel(bad_attempts=1),
         )
         assert [item.issue_id for item in result.recommendations] == expected
         assert all(
@@ -498,6 +532,12 @@ async def test_personalization_replacement_and_changed_content(
             for item in result.recommendations
         )
         assert result.ranking_method == "personalized_llm"
+        refreshed = result.recommendations[-1]
+        assert (
+            refreshed.title
+            == refreshed.explanation.evidence[0].excerpt
+            == "Updated backend examples"
+        )
 
 
 @pytest.mark.asyncio

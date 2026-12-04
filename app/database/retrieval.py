@@ -8,6 +8,7 @@ from app.config import settings
 from app.database.embeddings import eligible_issue, valid_embedding
 from app.database.feedback import feedback_for_issue
 from app.database.models import GitHubIssue, Repository
+from app.database.repository import public_catalog_issue
 from app.schemas.retrieval import ConstrainedRetrievalRequest, RetrievalRequest
 
 
@@ -18,7 +19,7 @@ class Candidate:
 
 
 def metadata_filters(request: RetrievalRequest):
-    filters = [eligible_issue()]
+    filters = [eligible_issue(), public_catalog_issue()]
     recommending = (
         isinstance(request, ConstrainedRetrievalRequest) and request.for_recommendations
     )
@@ -27,7 +28,6 @@ def metadata_filters(request: RetrievalRequest):
             (
                 GitHubIssue.locked.is_(False),
                 Repository.archived.is_not(True),
-                Repository.private.is_not(True),
                 Repository.has_issues.is_not(False),
             )
         )

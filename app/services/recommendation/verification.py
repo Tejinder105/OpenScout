@@ -12,11 +12,12 @@ from app.database.repository import upsert_issues, upsert_repository
 from app.schemas.issue import IssueData, IssueResponse, RepositoryData
 from app.schemas.recommendation import AvailabilityVerification, Recommendation, Status
 from app.schemas.retrieval import RetrievalRepository, RetrievedIssue
-from app.services.github import GitHubClient
+from app.services.github import GitHubClient, GitHubPrivateRepositoryError
 from app.utils.hashing import generate_content_hash
 
 
 class CachedCheck(BaseModel):
+    version: Literal[2]
     status: Status
     checked_at: datetime
     etag: str | None = None
@@ -41,23 +42,6 @@ class CachedCheck(BaseModel):
 
 def issue_hash(issue: IssueData) -> str:
     return generate_content_hash(issue.title, issue.body)
-
-
-def ranking_inputs(candidate: RetrievedIssue) -> tuple:
-    return (
-        issue_hash(candidate.issue),
-        candidate.issue.title,
-        candidate.issue.body,
-        tuple(candidate.issue.labels),
-        candidate.repository.language,
-        candidate.repository.description,
-        candidate.repository.full_name,
-        candidate.repository.stars,
-        candidate.repository.archived,
-        candidate.repository.has_issues,
-        candidate.repository.private,
-        candidate.repository.pushed_at,
-    )
 
 
 def classify(
@@ -105,10 +89,14 @@ def updated_repository(
         "has_issues",
         "pushed_at",
     ):
-        if name in remote:
+        if name in remote and (
+            remote[name] is not None or name in {"description", "language"}
+        ):
             values[name] = remote[name]
     if "stargazers_count" in remote:
         values["stars"] = remote["stargazers_count"]
+    elif "stars" in remote:
+        values["stars"] = remote["stars"]
     latest = RepositoryData.model_validate(values)
     return latest if latest != original else None
 
@@ -197,13 +185,23 @@ async def verify_candidate(
             if not cached or not etag:
                 raise ValueError("Unsolicited conditional response")
             status = cached.status
+            if status == "verified_open_unassigned":
+                status = classify(current.issue, current.issue, snapshot.repository)
         else:
             remote = snapshot.issue
             status = classify(remote, current.issue, snapshot.repository)
-            remote_repository = updated_repository(
-                current.repository, snapshot.repository
-            )
+        remote_repository = updated_repository(current.repository, snapshot.repository)
         etag = snapshot.etag
+    except GitHubPrivateRepositoryError as exc:
+        if exc.repository_id != current.repository.id:
+            return check_view(
+                "verification_failed", datetime.now(UTC), "failed"
+            ), current
+        status = "ineligible"
+        etag = None
+        remote_repository = updated_repository(
+            current.repository, {"id": exc.repository_id, "private": True}
+        )
     except httpx.HTTPStatusError as exc:
         if exc.response.status_code not in (401, 403, 404, 410, 451):
             return check_view(
@@ -234,11 +232,12 @@ async def verify_candidate(
                 return check_view("verification_failed", checked, "failed"), latest
             await upsert_issues(session, [remote])
             await session.refresh(row[0])
-            if remote_repository is not None:
-                await upsert_repository(session, remote_repository)
-                await session.refresh(row[1])
-            latest = candidate_view(row, original)
+        if remote_repository is not None:
+            await upsert_repository(session, remote_repository)
+            await session.refresh(row[1])
+        latest = candidate_view(row, original)
         row[0].verification = CachedCheck(
+            version=2,
             status=status,
             checked_at=checked,
             etag=etag,

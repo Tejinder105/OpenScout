@@ -1,0 +1,100 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  color-scheme: light;
+  --background: #f7f8f5;
+  --foreground: #19261f;
+  --card: #ffffff;
+  --card-foreground: #19261f;
+  --popover: #ffffff;
+  --popover-foreground: #19261f;
+  --primary: #1e593d;
+  --primary-foreground: #ffffff;
+  --secondary: #e9f0e8;
+  --secondary-foreground: #204e37;
+  --muted: #eef0eb;
+  --muted-foreground: #526157;
+  --accent: #eaf2e9;
+  --accent-foreground: #174e34;
+  --destructive: #9c3834;
+  --border: #dce3da;
+  --input: #c3d0c5;
+  --ring: #39845a;
+  --radius: 0.5rem;
+}
+
+.dark {
+  color-scheme: dark;
+  --background: #141a16;
+  --foreground: #e7eee8;
+  --card: #1a231d;
+  --card-foreground: #e7eee8;
+  --popover: #1d2820;
+  --popover-foreground: #e7eee8;
+  --primary: #a8dfb9;
+  --primary-foreground: #102a1b;
+  --secondary: #27382c;
+  --secondary-foreground: #cae9d3;
+  --muted: #252e28;
+  --muted-foreground: #adbdaf;
+  --accent: #293a2e;
+  --accent-foreground: #c7ebd2;
+  --destructive: #ffb4aa;
+  --border: #344238;
+  --input: #53685a;
+  --ring: #9bd6ac;
+}
+
+@theme inline {
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply min-h-dvh bg-background font-sans text-foreground antialiased;
+  }
+
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-ring;
+  }
+
+  button:not(:disabled), select, input[type="checkbox"] {
+    @apply cursor-pointer;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

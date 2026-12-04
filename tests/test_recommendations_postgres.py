@@ -128,8 +128,8 @@ async def test_verification_upsert_preserves_or_invalidates_embedding(monkeypatc
         result, latest = await verification.verify_candidate(github(edited), latest)
         assert result.source == "github"
         assert latest.issue.body == "changed scope"
-        assert verification.ranking_inputs(latest) != verification.ranking_inputs(
-            candidate
+        assert verification.issue_hash(latest.issue) != verification.issue_hash(
+            candidate.issue
         )
         async with sessions() as db:
             assert (

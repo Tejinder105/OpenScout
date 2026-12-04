@@ -13,6 +13,24 @@ from app.schemas.issue import (
 from app.utils.hashing import generate_content_hash
 
 
+def public_catalog_issue():
+    private_repository = (
+        select(Repository.id)
+        .where(Repository.id == GitHubIssue.repository_id, Repository.private.is_(True))
+        .correlate(GitHubIssue)
+        .exists()
+    )
+    return ~private_repository
+
+
+async def mark_repository_private(session: AsyncSession, repository_id: int) -> None:
+    await session.execute(
+        update(Repository)
+        .where(Repository.id == repository_id, Repository.private.is_not(True))
+        .values(private=True, synced_at=func.now())
+    )
+
+
 async def upsert_repository(
     session: AsyncSession,
     repository: RepositoryData,
@@ -99,6 +117,7 @@ async def get_issues_by_ids(
         return []
 
     stmt = select(GitHubIssue).where(
+        public_catalog_issue(),
         GitHubIssue.id.in_(issue_ids),
         GitHubIssue.state == "open",
         GitHubIssue.assigned.is_(False),

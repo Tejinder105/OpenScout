@@ -1,0 +1,112 @@
+databases:
+  - name: openscout-db
+    region: singapore
+    plan: basic-1gb
+    postgresMajorVersion: "17"
+    databaseName: openscout
+    ipAllowList: []
+
+envVarGroups:
+  - name: openscout-data
+    envVars:
+      - key: EMBEDDING_DEVICE
+        value: cpu
+      - key: EMBEDDING_CONCURRENCY
+        value: "1"
+
+services:
+  - type: pserv
+    name: openscout-api
+    runtime: docker
+    region: singapore
+    plan: 1c-2g
+    autoDeployTrigger: checksPass
+    maxShutdownDelaySeconds: 75
+    preDeployCommand: alembic upgrade head
+    envVars:
+      - fromGroup: openscout-data
+      - key: GITHUB_TOKEN
+        sync: false
+      - key: DATABASE_URL
+        fromDatabase:
+          name: openscout-db
+          property: connectionString
+      - key: PORT
+        value: "8000"
+      - key: DATABASE_POOL_SIZE
+        value: "5"
+      - key: DATABASE_MAX_OVERFLOW
+        value: "2"
+      - key: DEV_SESSION_CREATION_ENABLED
+        value: "false"
+      - key: ANONYMOUS_AGENT_ENABLED
+        value: "false"
+      - key: CATALOG_AUTH_REQUIRED
+        value: "true"
+      - key: GITHUB_OAUTH_CLIENT_ID
+        sync: false
+      - key: GITHUB_OAUTH_CLIENT_SECRET
+        sync: false
+      - key: GITHUB_OAUTH_CALLBACK_URL
+        sync: false
+      - key: GITHUB_OAUTH_ALLOWED_IDS
+        sync: false
+      - key: OPENROUTER_API_KEY
+        sync: false
+      - key: AGENT_PROVIDER
+        value: openrouter
+      - key: AGENT_MODEL
+        sync: false
+      - key: AGENT_TIMEOUT_SECONDS
+        value: "60"
+      - key: RECOMMENDATION_TIMEOUT_SECONDS
+        value: "60"
+      - key: EXPENSIVE_REQUESTS_PER_MINUTE
+        value: "20"
+      - key: EXPENSIVE_REQUESTS_IN_FLIGHT
+        value: "4"
+
+  - type: web
+    name: openscout-web
+    runtime: docker
+    region: singapore
+    rootDir: frontend
+    plan: 0.5c-512mb
+    autoDeployTrigger: checksPass
+    maxShutdownDelaySeconds: 75
+    healthCheckPath: /
+    envVars:
+      - key: BACKEND_SERVICE
+        fromService:
+          type: pserv
+          name: openscout-api
+          property: hostport
+      - key: APP_ORIGIN
+        sync: false
+      - key: GITHUB_OAUTH_CLIENT_ID
+        sync: false
+      - key: DEV_SESSION_ENABLED
+        value: "false"
+
+  - type: cron
+    name: openscout-maintenance
+    runtime: docker
+    region: singapore
+    plan: 1c-2g
+    autoDeployTrigger: checksPass
+    schedule: "17,47 * * * *"
+    dockerCommand: python -m scripts.maintenance auto
+    envVars:
+      - fromGroup: openscout-data
+      - key: GITHUB_TOKEN
+        sync: false
+      - key: DATABASE_URL
+        fromDatabase:
+          name: openscout-db
+          property: connectionString
+      - key: SYNC_MAX_PAGES
+        value: "12"
+      - key: DATABASE_POOL_SIZE
+        value: "2"
+      - key: DATABASE_MAX_OVERFLOW
+        value: "0"

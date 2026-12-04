@@ -258,7 +258,7 @@ async def details(args: DetailArgs, requirements: HardRequirements) -> IssueDeta
         stmt = (
             select(GitHubIssue, Repository)
             .join(Repository, GitHubIssue.repository_id == Repository.id)
-            .where(GitHubIssue.id == args.issue_id)
+            .where(GitHubIssue.id == args.issue_id, Repository.private.is_not(True))
         )
         row = (await session.execute(stmt)).one_or_none()
     if row is None:
@@ -274,6 +274,8 @@ async def details(args: DetailArgs, requirements: HardRequirements) -> IssueDeta
                 status="verification_failed",
                 checked_at=datetime.now(UTC),
             )
+        if availability.status == "inaccessible":
+            return IssueDetails(issue=None, availability=availability)
     return IssueDetails(
         issue=issue_summary(
             issue,
@@ -297,7 +299,9 @@ async def repository_details(
         else func.lower(Repository.full_name) == args.repository.lower()
     )
     async with AsyncSessionLocal() as session:
-        repo = await session.scalar(select(Repository).where(condition))
+        repo = await session.scalar(
+            select(Repository).where(condition, Repository.private.is_not(True))
+        )
     source = "database"
     if repo is None or args.refresh:
         try:
