@@ -2,6 +2,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Response
 
+from app.api.boundary import error_info
 from app.api.routes.auth import Identity, optional_identity, unauthorized
 from app.api.routes.memory import http_error
 from app.database.memory import MemoryConflict, MissingRecord
@@ -47,4 +48,15 @@ async def chat(
 
     if result.status == "error":
         response.status_code = 503
+        result = result.model_copy(
+            update={
+                "error": error_info(
+                    503,
+                    result.request_id,
+                    result.message,
+                    "agent_unavailable",
+                )
+            }
+        )
+    response.headers["X-Request-ID"] = result.request_id
     return result

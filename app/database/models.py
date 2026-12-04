@@ -41,6 +41,11 @@ class Repository(Base):
 
     html_url: Mapped[str] = mapped_column(Text)
 
+    archived: Mapped[bool | None] = mapped_column(Boolean)
+    private: Mapped[bool | None] = mapped_column(Boolean)
+    has_issues: Mapped[bool | None] = mapped_column(Boolean)
+    pushed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
     synced_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=func.now(),
@@ -101,6 +106,10 @@ class GitHubIssue(Base):
     labels: Mapped[list[str]] = mapped_column(JSONB, default=list)
 
     assigned: Mapped[bool] = mapped_column(Boolean, default=False)
+
+    locked: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+
+    verification: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
 
     comments: Mapped[int] = mapped_column(Integer, default=0)
 

@@ -1,5 +1,6 @@
 from datetime import datetime
 from typing import Annotated, Literal
+from uuid import UUID
 
 from pydantic import BaseModel, Field, StringConstraints, field_validator
 
@@ -62,6 +63,9 @@ class RetrievalRequest(BaseModel):
 
 
 class ConstrainedRetrievalRequest(RetrievalRequest):
+    for_recommendations: bool = False
+    feedback_user_id: UUID | None = None
+    keyword_query: str | None = None
     required_labels: list[Label] = Field(
         default_factory=list,
         max_length=max(10, settings.MEMORY_MAX_PREFERENCES_PER_FIELD) + 10,

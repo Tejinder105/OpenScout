@@ -123,3 +123,10 @@ async def revoke_session(identity: Authenticated) -> Response:
             )
         )
     return Response(status_code=204)
+
+
+@router.delete("/account", status_code=204)
+async def delete_account(identity: Authenticated) -> Response:
+    async with AsyncSessionLocal.begin() as db:
+        await db.execute(delete(User).where(User.id == identity.user_id))
+    return Response(status_code=204, headers={"Cache-Control": "no-store"})

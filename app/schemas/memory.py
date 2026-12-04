@@ -13,6 +13,7 @@ from app.schemas.agent import (
     RepositoryName,
     Username,
 )
+from app.schemas.recommendation import RecommendationResponse
 from app.schemas.retrieval import Label
 
 MAX_PREFERENCES = settings.MEMORY_MAX_PREFERENCES_PER_FIELD
@@ -190,3 +191,4 @@ class ChatResponse(AgentResponse):
     conversation_id: UUID | None = None
     profile_version: int | None = None
     preference_updates: list[PreferenceChange] = Field(default_factory=list)
+    recommendation: RecommendationResponse | None = None

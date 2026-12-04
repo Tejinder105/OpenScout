@@ -1,0 +1,44 @@
+[
+  {
+    "name": "Python backend developer learning SQLAlchemy",
+    "query": "Find Python backend work involving APIs or database transactions",
+    "profile": {
+      "skills": ["FastAPI", "Python"],
+      "interests": ["FastAPI", "SQLAlchemy"],
+      "learning_goals": ["SQLAlchemy"],
+      "preferred_difficulty": "beginner",
+      "required_languages": ["Python"],
+      "excluded_labels": ["security"]
+    },
+    "relevant": [1, 3, 17, 19],
+    "learning_matches": [17, 19],
+    "preferred_matches": [3, 19]
+  },
+  {
+    "name": "React developer learning accessibility",
+    "query": "Find keyboard navigation and accessibility work",
+    "profile": {
+      "skills": ["React"],
+      "programming_languages": ["TypeScript"],
+      "interests": ["keyboard navigation"],
+      "learning_goals": ["accessibility"],
+      "excluded_labels": ["performance"]
+    },
+    "relevant": [13, 24, 25],
+    "learning_matches": [13, 24, 25],
+    "preferred_matches": [13, 24]
+  },
+  {
+    "name": "AI tooling developer learning evaluation",
+    "query": "Find AI agent reliability and evaluation work",
+    "profile": {
+      "skills": ["JSON schema"],
+      "interests": ["LLM", "AI agents"],
+      "learning_goals": ["retrieval-augmented generation"],
+      "required_repositories": ["fixture/agent-tools"]
+    },
+    "relevant": [5, 6, 7, 8],
+    "learning_matches": [8],
+    "preferred_matches": [6, 8]
+  }
+]

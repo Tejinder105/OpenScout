@@ -21,6 +21,10 @@ PERSIST = re.compile(
     r"want to learn|would like to learn|am learning|prefer|am interested|like|dislike))\b",
     re.IGNORECASE,
 )
+PERSISTENT_SCOPE = re.compile(
+    r"\b(?:from now on|going forward|always|never|remember|save|my (?:usual|saved|default))\b",
+    re.IGNORECASE,
+)
 TEMPORARY = re.compile(
     r"\b(?:just this|this time|this search|for now|temporarily|for this request|today only|only today|one time)\b",
     re.IGNORECASE,
@@ -205,7 +209,10 @@ def supported(update: PreferenceUpdate, latest: str, prior_user: list[str]) -> b
             evidence,
         )
         if not confirmed and (
-            TEMPORARY.search(contextual_evidence) or not PERSIST.search(evidence)
+            TEMPORARY.search(contextual_evidence)
+            or not (
+                PERSIST.search(evidence) or PERSISTENT_SCOPE.search(contextual_evidence)
+            )
         ):
             return False
         if re.search(

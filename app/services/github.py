@@ -2,7 +2,9 @@ import asyncio
 from collections.abc import AsyncIterator
 from contextvars import ContextVar
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
+from random import uniform
 
 import httpx
 
@@ -11,6 +13,7 @@ from app.schemas.issue import (
     IssueData,
     RepositoryData,
 )
+from app.telemetry import increment
 
 
 @dataclass
@@ -51,57 +54,103 @@ def normalize_issue(
         body=raw.get("body") or "",
         state=raw["state"],
         labels=[label["name"] for label in raw.get("labels", [])],
-        assigned=bool(raw.get("assignees")),
+        assigned=bool(raw.get("assignees") or raw.get("assignee")),
         comments=raw.get("comments", 0),
         html_url=raw["html_url"],
         created_at=raw["created_at"],
         updated_at=raw["updated_at"],
+        locked=raw.get("locked", False),
     )
+
+
+@dataclass
+class IssueSnapshot:
+    issue: IssueData | None
+    etag: str | None
+    not_modified: bool = False
+    repository: dict | None = None
+
+
+github_http_client: ContextVar[httpx.AsyncClient | None] = ContextVar(
+    "github_http_client", default=None
+)
+
+
+def make_http_client() -> httpx.AsyncClient:
+    headers = {
+        "Accept": "application/vnd.github+json",
+        "User-Agent": "OpenSourceMatch-AI",
+    }
+    if settings.GITHUB_TOKEN:
+        headers["Authorization"] = f"Bearer {settings.GITHUB_TOKEN}"
+    return httpx.AsyncClient(
+        base_url=settings.GITHUB_API_URL,
+        headers=headers,
+        timeout=httpx.Timeout(10, connect=4),
+        limits=httpx.Limits(max_connections=32, max_keepalive_connections=16),
+    )
+
+
+def retry_after(value: str | None) -> int | None:
+    if not value:
+        return None
+    try:
+        seconds = int(value)
+    except ValueError:
+        try:
+            seconds = int(
+                (parsedate_to_datetime(value) - datetime.now(UTC)).total_seconds()
+            )
+        except (TypeError, ValueError, OverflowError):
+            return None
+    return max(0, seconds)
 
 
 class GitHubClient:
     def __init__(self):
-        headers = {
-            "Accept": "application/vnd.github+json",
-            "User-Agent": "OpenSourceMatch-AI",
-        }
-
-        if settings.GITHUB_TOKEN:
-            headers["Authorization"] = f"Bearer {settings.GITHUB_TOKEN}"
-
-        self.client = httpx.AsyncClient(
-            base_url=settings.GITHUB_API_URL,
-            headers=headers,
-            timeout=30.0,
-        )
+        shared = github_http_client.get()
+        self.client = shared if shared is not None else make_http_client()
+        self.owns_client = shared is None
 
     async def __aenter__(self):
         return self
 
     async def __aexit__(self, exc_type, exc_val, exc_tb):
-        await self.client.aclose()
+        if self.owns_client:
+            await self.client.aclose()
 
     async def _get(
         self,
         url: str,
         params: dict | None = None,
+        *,
+        etag: str | None = None,
     ) -> httpx.Response:
-
+        target = httpx.URL(url)
+        configured = httpx.URL(settings.GITHUB_API_URL)
+        if target.is_absolute_url and (
+            target.scheme != configured.scheme
+            or target.host != configured.host
+            or target.port != configured.port
+        ):
+            raise ValueError("Unexpected GitHub API origin")
         for attempt in range(3):
             budget = github_request_budget.get()
             if budget is not None:
                 budget.consume()
             try:
+                increment("github_requests")
                 response = await self.client.get(
                     url,
                     params=params,
+                    **({"headers": {"If-None-Match": etag}} if etag else {}),
                 )
 
             except httpx.TransportError:
                 if attempt == 2:
                     raise
 
-                await asyncio.sleep(2**attempt)
+                await asyncio.sleep(uniform(0.15, 0.3) * 2**attempt)
                 continue
 
             # Handle rate limits without aggressive retries.
@@ -111,11 +160,22 @@ class GitHubClient:
                 or "retry-after" in response.headers
                 or "rate limit" in response.text.lower()
             ):
-                raise GitHubRateLimitError("GitHub API rate limit reached.")
+                increment("github_rate_limits")
+                raise GitHubRateLimitError(
+                    "GitHub API rate limit reached.",
+                    retry_after(response.headers.get("retry-after")),
+                )
 
+            if response.status_code == 304 and etag:
+                return response
             if response.status_code in (500, 502, 503, 504) and attempt < 2:
-                await asyncio.sleep(2**attempt)
-                continue
+                requested = retry_after(response.headers.get("retry-after"))
+                if requested is None and "retry-after" not in response.headers:
+                    await asyncio.sleep(uniform(0.15, 0.3) * 2**attempt)
+                    continue
+                if requested is not None and requested <= 2:
+                    await asyncio.sleep(requested)
+                    continue
 
             response.raise_for_status()
             return response
@@ -147,6 +207,10 @@ class GitHubClient:
             language=data.get("language"),
             stars=data.get("stargazers_count", 0),
             html_url=data["html_url"],
+            archived=data.get("archived"),
+            private=data.get("private"),
+            has_issues=data.get("has_issues"),
+            pushed_at=data.get("pushed_at"),
         )
 
     async def get_public_profile(self, username: str) -> dict:
@@ -294,12 +358,37 @@ class GitHubClient:
         number: int,
         repository_id: int,
     ) -> IssueData | None:
-        response = await self._get(f"/repos/{owner}/{repo}/issues/{number}")
-        return normalize_issue(response.json(), repository_id)
+        return (await self.get_issue_snapshot(owner, repo, number, repository_id)).issue
+
+    async def get_issue_snapshot(
+        self,
+        owner: str,
+        repo: str,
+        number: int,
+        repository_id: int,
+        *,
+        etag: str | None = None,
+    ) -> IssueSnapshot:
+        path = f"/repos/{owner}/{repo}/issues/{number}"
+        response = await self._get(path, **({"etag": etag} if etag else {}))
+        if response.status_code == 304:
+            return IssueSnapshot(None, etag, not_modified=True)
+        raw = response.json()
+        return IssueSnapshot(
+            normalize_issue(raw, repository_id),
+            response.headers.get("etag"),
+            repository=raw.get("repository"),
+        )
 
 
 class GitHubRateLimitError(RuntimeError):
-    pass
+    def __init__(
+        self,
+        message: str = "GitHub API rate limit reached.",
+        retry_seconds: int | None = None,
+    ):
+        super().__init__(message)
+        self.retry_seconds = retry_seconds
 
 
 class GitHubIncompleteSearchError(RuntimeError):

@@ -17,6 +17,7 @@ from app.database.retrieval import (
 )
 from app.schemas.issue import IssueResponse
 from app.schemas.retrieval import (
+    ConstrainedRetrievalRequest,
     RetrievalDiagnostics,
     RetrievalRepository,
     RetrievalRequest,
@@ -238,17 +239,30 @@ async def retrieve_issues(request: RetrievalRequest) -> RetrievalResponse:
     embedding = None
     try:
         async with asyncio.timeout_at(work_deadline):
-            if request.mode != "semantic":
+            if request.mode == "keyword" or (
+                request.mode == "hybrid" and not settings.RETRIEVAL_EMBED_FIRST
+            ):
                 snapshot = await local_retrieval(request, None)
             if request.mode != "keyword":
                 try:
-                    embedding = await embed_query(request.query)
+                    reserve = min(1.0, settings.RETRIEVAL_TIMEOUT_SECONDS / 4)
+                    embedding_deadline = (
+                        work_deadline - reserve
+                        if request.mode == "hybrid" and snapshot is None
+                        else work_deadline
+                    )
+                    async with asyncio.timeout_at(embedding_deadline):
+                        embedding = await embed_query(request.query)
                 except EmbeddingError:
-                    if snapshot is None:
+                    if request.mode == "semantic":
                         raise
-                    logger.exception("Hybrid search query embedding failed")
+                    logger.warning("Hybrid search query embedding unavailable")
                     reason = "embedding_unavailable"
-                if embedding is not None:
+                except TimeoutError:
+                    if request.mode == "semantic":
+                        raise
+                    reason = "embedding_timeout"
+                if embedding is not None or snapshot is None:
                     snapshot = await local_retrieval(request, embedding)
 
             initial_ids = {result.issue.id for result in snapshot.results}
@@ -262,7 +276,15 @@ async def retrieve_issues(request: RetrievalRequest) -> RetrievalResponse:
                 if discovery:
                     triggered = True
                     try:
-                        found = await search_issues(discovery, filters=request)
+                        # Keep GitHub discovery cache entries shared and independent of feedback.
+                        discovery_filters = (
+                            request.model_copy(update={"feedback_user_id": None})
+                            if isinstance(request, ConstrainedRetrievalRequest)
+                            else request
+                        )
+                        found = await search_issues(
+                            discovery, filters=discovery_filters
+                        )
                     except GitHubRateLimitError:
                         reason = "github_rate_limited"
                     except GitHubBudgetExceeded:
@@ -277,6 +299,7 @@ async def retrieve_issues(request: RetrievalRequest) -> RetrievalResponse:
                         logger.warning("GitHub discovery unavailable")
                         reason = "github_unavailable"
                     else:
+                        reason = found.partial_reason or reason
                         discovered_ids = list(
                             dict.fromkeys(item.id for item in found.issues)
                         )

@@ -1,4 +1,4 @@
-"""Opt-in evaluation against the configured OpenRouter model and local issue corpus."""
+"""Opt-in evaluation against the configured model and local issue corpus."""
 
 import asyncio
 import json
@@ -7,10 +7,14 @@ from statistics import median
 
 from pydantic import ValidationError
 
-from app.config import settings
 from app.database.connection import engine
 from app.schemas.agent import AgentRequest
-from app.services.agent.provider import OpenRouterClient
+from app.services.agent.provider import (
+    ModelClient,
+    configured_model,
+    connect_model,
+    provider_key_configured,
+)
 from app.services.agent.runner import AgentRun, parse_tool_arguments
 from app.services.agent.tools import TOOLS
 
@@ -26,28 +30,30 @@ def includes(actual: dict, expected: dict) -> bool:
     )
 
 
-class ObservedClient(OpenRouterClient):
-    def __init__(self, sdk):
-        super().__init__(sdk)
+class ObservedClient:
+    def __init__(self, client: ModelClient):
+        self.client = client
         self.calls = []
 
     async def respond(self, instructions, items, schema, tools):
-        turn = await super().respond(instructions, items, schema, tools)
+        turn = await self.client.respond(instructions, items, schema, tools)
         self.calls.extend(turn.calls)
         return turn
 
 
 async def evaluate() -> None:
-    if not settings.OPENROUTER_API_KEY.get_secret_value():
-        raise SystemExit("Configure OPENROUTER_API_KEY to run live evaluations.")
+    if not provider_key_configured():
+        raise SystemExit(
+            "Configure the selected provider's API key to run live evaluations."
+        )
     cases = json.loads(DATASET.read_text(encoding="utf-8-sig"))
     measurements = []
     try:
-        async with OpenRouterClient.connect() as sdk:
+        async with connect_model() as provider:
             for case in cases:
                 if case.get("mock_only"):
                     continue
-                client = ObservedClient(sdk)
+                client = ObservedClient(provider)
                 execution = AgentRun(AgentRequest(message=case["message"]), client)
                 result = await execution.run()
                 required_tools = {name for name, _ in case["calls"]}
@@ -151,7 +157,7 @@ async def evaluate() -> None:
         summary[key] = sum(known) if known else None
     print(
         json.dumps(
-            {"model": settings.AGENT_MODEL, "summary": summary, "cases": measurements},
+            {"model": configured_model(), "summary": summary, "cases": measurements},
             indent=2,
         )
     )

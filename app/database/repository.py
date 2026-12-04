@@ -28,6 +28,12 @@ async def upsert_repository(
             "language": stmt.excluded.language,
             "stars": stmt.excluded.stars,
             "html_url": stmt.excluded.html_url,
+            "archived": func.coalesce(stmt.excluded.archived, Repository.archived),
+            "private": func.coalesce(stmt.excluded.private, Repository.private),
+            "has_issues": func.coalesce(
+                stmt.excluded.has_issues, Repository.has_issues
+            ),
+            "pushed_at": func.coalesce(stmt.excluded.pushed_at, Repository.pushed_at),
             "synced_at": func.now(),
         },
     )
@@ -68,6 +74,8 @@ async def upsert_issues(
             "state": stmt.excluded.state,
             "labels": stmt.excluded.labels,
             "assigned": stmt.excluded.assigned,
+            "locked": stmt.excluded.locked,
+            "verification": None,
             "comments": stmt.excluded.comments,
             "html_url": stmt.excluded.html_url,
             "updated_at": stmt.excluded.updated_at,

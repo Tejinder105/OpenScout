@@ -8,7 +8,7 @@ from sqlalchemy import func, or_, select, update
 from app.config import settings
 from app.database.connection import AsyncSessionLocal
 from app.database.models import GitHubIssue, Repository
-from app.database.repository import upsert_issues
+from app.database.repository import upsert_issues, upsert_repository
 from app.services.github import GitHubClient
 
 logger = logging.getLogger(__name__)
@@ -81,6 +81,7 @@ async def sync_repository(github: GitHubClient, repository: Repository) -> int:
             )
 
     async with AsyncSessionLocal.begin() as session:
+        await upsert_repository(session, remote)
         await session.execute(
             update(Repository)
             .where(
@@ -128,6 +129,7 @@ async def issue_availability(
         and updated_issue.id == issue_id
         and updated_issue.state == "open"
         and not updated_issue.assigned
+        and not updated_issue.locked
     ):
         return "open_unassigned"
     return "unavailable"

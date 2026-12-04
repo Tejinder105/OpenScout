@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.database.embeddings import eligible_issue, valid_embedding
+from app.database.feedback import feedback_for_issue
 from app.database.models import GitHubIssue, Repository
 from app.schemas.retrieval import ConstrainedRetrievalRequest, RetrievalRequest
 
@@ -18,15 +19,57 @@ class Candidate:
 
 def metadata_filters(request: RetrievalRequest):
     filters = [eligible_issue()]
+    recommending = (
+        isinstance(request, ConstrainedRetrievalRequest) and request.for_recommendations
+    )
+    if recommending:
+        filters.extend(
+            (
+                GitHubIssue.locked.is_(False),
+                Repository.archived.is_not(True),
+                Repository.private.is_not(True),
+                Repository.has_issues.is_not(False),
+            )
+        )
+        if request.feedback_user_id is not None:
+            filters.append(
+                ~feedback_for_issue(
+                    GitHubIssue.id,
+                    feedback_type="not_interested",
+                    user_id=request.feedback_user_id,
+                )
+            )
     if request.language:
         filters.append(func.lower(Repository.language) == request.language.lower())
     if request.repository:
         filters.append(func.lower(Repository.full_name) == request.repository.lower())
     if request.min_stars is not None:
         filters.append(Repository.stars >= request.min_stars)
-    if request.required_labels:
+    if recommending and (request.required_labels or request.excluded_labels):
+        label = func.jsonb_array_elements_text(GitHubIssue.labels).column_valued(
+            "label"
+        )
+        for value in request.required_labels:
+            filters.append(
+                select(1)
+                .where(func.lower(label) == value.lower())
+                .correlate(GitHubIssue)
+                .exists()
+            )
+        if request.excluded_labels:
+            filters.append(
+                ~select(1)
+                .where(
+                    func.lower(label).in_(
+                        [item.lower() for item in request.excluded_labels]
+                    )
+                )
+                .correlate(GitHubIssue)
+                .exists()
+            )
+    elif request.required_labels:
         filters.append(GitHubIssue.labels.contains(request.required_labels))
-    if request.excluded_labels:
+    if request.excluded_labels and not recommending:
         filters.append(~GitHubIssue.labels.has_any(array(request.excluded_labels)))
     if isinstance(request, ConstrainedRetrievalRequest):
         language = func.lower(func.nullif(Repository.language, ""))
@@ -130,8 +173,13 @@ async def semantic_candidates(
 
 
 def keyword_statement(request: RetrievalRequest):
+    terms = (
+        request.keyword_query
+        if isinstance(request, ConstrainedRetrievalRequest) and request.keyword_query
+        else request.query
+    )
     query = func.websearch_to_tsquery(
-        literal_column("'pg_catalog.simple'::regconfig"), request.query
+        literal_column("'pg_catalog.simple'::regconfig"), terms
     )
     rank = func.ts_rank_cd(GitHubIssue.search_vector, query)
     return (

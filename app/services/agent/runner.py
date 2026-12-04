@@ -22,9 +22,10 @@ from app.services.agent.prompts import AGENT_INSTRUCTIONS
 from app.services.agent.provider import (
     ModelClient,
     ModelTurn,
-    OpenRouterClient,
     ProviderError,
     ToolCall,
+    configured_model,
+    connect_model,
 )
 from app.services.agent.tools import (
     TOOLS,
@@ -127,6 +128,7 @@ class AgentRun:
         self.evidence: dict[int, datetime] = {}
         self.availability: dict[int, Availability] = {}
         self.lookup_messages: list[str] = []
+        self.lookup_answered = False
         self.warnings: list[str] = []
         self.partial = False
         self.prepared = prepared
@@ -279,6 +281,7 @@ class AgentRun:
 
         if isinstance(result, IssueDetails):
             if result.issue:
+                self.lookup_answered = True
                 self.evidence[result.issue.issue_id] = result.issue.recorded_at
                 assignment = "assigned" if result.issue.assigned else "unassigned"
                 self.lookup_messages.append(
@@ -295,20 +298,29 @@ class AgentRun:
             self.record_availability(result)
         if isinstance(result, RepositoryResult):
             repo = result.repository
+            self.lookup_answered |= repo is not None
             self.lookup_messages.append(
                 f"{repo.name} has {repo.stars:,} stars and reports {repo.language or 'no primary language'}."
                 if repo
                 else "I could not find that public repository."
             )
         if isinstance(result, ProfileResult):
+            self.lookup_answered = True
             summary = f"{result.username} has {result.public_repositories:,} public repositories."
             if result.observed_languages:
                 summary += f" Sampled repository languages: {', '.join(result.observed_languages)}. {result.evidence_note}"
             self.lookup_messages.append(summary)
         return serialize(payload)
 
+    def authoritative_result(self, tool_name: str) -> AgentResponse | None:
+        return None
+
     def record_availability(self, availability: Availability) -> None:
         self.availability[availability.issue_id] = availability
+        self.lookup_answered |= availability.status in {
+            "open_unassigned",
+            "unavailable",
+        }
         if availability.status == "open_unassigned":
             self.evidence.setdefault(availability.issue_id, availability.checked_at)
             message = f"GitHub confirmed issue {availability.issue_id} is open and unassigned."
@@ -414,11 +426,15 @@ class AgentRun:
                     settings.AGENT_TOOL_OUTPUT_CHARS, share * 3
                 )
             for call in turn.calls:
+                output = await self.execute_call(call)
+                authoritative = self.authoritative_result(call.name)
+                if authoritative is not None:
+                    return authoritative
                 items.append(
                     {
                         "type": "function_call_output",
                         "call_id": call.call_id,
-                        "output": await self.execute_call(call),
+                        "output": output,
                     }
                 )
         else:
@@ -494,9 +510,13 @@ class AgentRun:
         status = "no_results"
         if self.partial:
             status = "partial"
-        elif candidates or (
-            decision.status == "results"
-            and (self.lookup_messages or not self.trace.search_calls)
+        elif (
+            candidates
+            or (self.lookup_answered and not self.trace.search_calls)
+            or (
+                decision.status == "results"
+                and (self.lookup_messages or not self.trace.search_calls)
+            )
         ):
             status = "results"
         return self.response(
@@ -523,8 +543,8 @@ class AgentRun:
         try:
             async with asyncio.timeout(settings.AGENT_TIMEOUT_SECONDS):
                 if self.client is None:
-                    async with OpenRouterClient.connect() as sdk:
-                        self.client = OpenRouterClient(sdk)
+                    async with connect_model() as client:
+                        self.client = client
                         result = await self.run_loop()
                 else:
                     result = await self.run_loop()
@@ -544,7 +564,7 @@ class AgentRun:
             serialize(
                 {
                     "request_id": self.request_id,
-                    "model": settings.AGENT_MODEL,
+                    "model": configured_model(),
                     "status": result.status,
                     "latency_ms": result.processing_ms,
                     "github_requests": self.budget.attempted,

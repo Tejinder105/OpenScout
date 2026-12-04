@@ -8,12 +8,16 @@ from sqlalchemy.ext.asyncio import (
 from sqlalchemy.orm import DeclarativeBase
 
 from app.config import settings
+from app.telemetry import instrument_database
 
 engine = create_async_engine(
     settings.DATABASE_URL,
     pool_pre_ping=True,
     echo=False,
+    hide_parameters=True,
+    pool_timeout=5,
 )
+instrument_database(engine)
 
 AsyncSessionLocal = async_sessionmaker(
     bind=engine,

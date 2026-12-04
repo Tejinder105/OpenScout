@@ -1,0 +1,613 @@
+{
+  "metadata": {
+    "run_id": "35e444f0-1d58-4c7e-8f28-5c792adeba95",
+    "timestamp_utc": "2026-12-04T00:44:07.690683+00:00",
+    "git_head": "7d45d6025b93999225e391d08a2086c49dbdbaae",
+    "dirty_worktree": true,
+    "tracked_diff_sha256": "aaeb3782cd80002d3beafe44a906b3d1c5d0c6b6030367b2ba8f6d492bb528d7",
+    "dataset_version": "day8.1",
+    "dataset_hashes": {
+      "day8-development.json": "090a3539734923e4e47b48845c98b29fd03940ae8ae97276fe32ad1f778810cc",
+      "day8-held-out.json": "315142ac738d819fe343b96df091871f602abf4eee5a23bb1291990ee668b7ed",
+      "agent_cases.json": "1b5f885e013fc0e01ba8e278a1cf94cd08177e38a67cc1835ee1ec4088ce07b5",
+      "memory_cases.json": "8a979de10b1cc322984379a5881f415b77c4da4b58895ead3dab070b4977dca8",
+      "retrieval_fixture.json": "c53e971de862381df80f4b82cb9d9bb20ffb94c084aa02557860e0c01230cc99"
+    },
+    "agent_model_configured": "gemini-3.5-flash-lite",
+    "ranking_provider": "openai/gpt-4.1-mini",
+    "embedding_model": "sentence-transformers/all-MiniLM-L6-v2@1110a243fdf4706b3f48f1d95db1a4f5529b4d41:v1",
+    "prompt_versions": {
+      "agent": "aa0862d5f1dc27a0ba8167c2efaade4d6a4f66f3c2fb4084d2d38aa4860546e2",
+      "extraction": "b668698569d654c68d039168ac469ada594c3f9efd465c00e4a0351511387611",
+      "memory": "e3acaa4b2458e5734113bffba69bf7806784fd3a25cdca6c0e6ddfc5ec2b3b6f",
+      "summary": "ab4f08be9368aa945501e11f63c2fbe0e9e51d596811f1783b9f69731095fdf8",
+      "reranker": "f1af04f041d34fbb8f771c1a31c7977310d2124ac0000ec328c047d5df1c77b5"
+    },
+    "ranking_weights": {
+      "skill_compatibility": 0.3,
+      "interest_alignment": 0.25,
+      "learning_value": 0.2,
+      "difficulty_suitability": 0.15,
+      "repository_health": 0.05,
+      "issue_freshness": 0.05
+    },
+    "configuration": {
+      "RETRIEVAL_DEFAULT_LIMIT": 20,
+      "RETRIEVAL_MAX_LIMIT": 50,
+      "RETRIEVAL_VECTOR_CANDIDATES": 100,
+      "RETRIEVAL_KEYWORD_CANDIDATES": 100,
+      "RETRIEVAL_RRF_K": 60,
+      "RETRIEVAL_MIN_SIMILARITY": 0.35,
+      "RETRIEVAL_MIN_LOCAL_CANDIDATES": 10,
+      "RETRIEVAL_FRESH_HOURS": 72,
+      "RETRIEVAL_MIN_VECTOR_FRACTION": 0.5,
+      "RETRIEVAL_COVERAGE_SIMILARITY": 0.4,
+      "RETRIEVAL_GITHUB_ENABLED": true,
+      "RETRIEVAL_DISCOVERY_LIMIT": 100,
+      "RETRIEVAL_DISCOVERY_ATTEMPTS": 1,
+      "RETRIEVAL_DISCOVERY_EMBED_LIMIT": 10,
+      "RETRIEVAL_TIMEOUT_SECONDS": 20.0,
+      "RETRIEVAL_EMBED_FIRST": true,
+      "RETRIEVAL_HNSW_ENABLED": false,
+      "RETRIEVAL_HNSW_EF_SEARCH": 120,
+      "RETRIEVAL_HNSW_ITERATIVE": true,
+      "RETRIEVAL_HNSW_MAX_SCAN_TUPLES": 20000,
+      "AGENT_MAX_STEPS": 5,
+      "AGENT_MAX_TOOL_CALLS": 8,
+      "AGENT_MAX_SEARCH_CALLS": 2,
+      "AGENT_MAX_OUTPUT_TOKENS": 2000,
+      "AGENT_MAX_GITHUB_REQUESTS": 24,
+      "RECOMMENDATION_DEFAULT_LIMIT": 10,
+      "RECOMMENDATION_MAX_LIMIT": 20,
+      "RECOMMENDATION_RETRIEVAL_LIMIT": 50,
+      "RERANK_CANDIDATE_LIMIT": 20,
+      "RERANK_BATCH_SIZE": 20,
+      "RERANK_MAX_LLM_CALLS": 2,
+      "RERANK_MODEL": "openai/gpt-4.1-mini",
+      "RERANK_MAX_OUTPUT_TOKENS": 4000,
+      "VERIFICATION_MAX_CANDIDATES": 15,
+      "VERIFICATION_CACHE_TTL_SECONDS": 300,
+      "RECOMMENDATION_TIMEOUT_SECONDS": 60.0,
+      "MEMORY_MAX_CONTEXT_TOKENS": 4000,
+      "MEMORY_MAX_SUMMARY_TOKENS": 500,
+      "MEMORY_MAX_PREFERENCES_PER_FIELD": 30
+    },
+    "environment": {
+      "platform": "Windows-11-10.0.26300-SP0",
+      "processor": "AMD64 Family 23 Model 160 Stepping 0, AuthenticAMD",
+      "logical_cpus": 8,
+      "python": "3.12.13",
+      "load_client": "in-process ASGI transport",
+      "load_database": "isolated pgvector schema",
+      "provider_calls_in_load": "mocked"
+    }
+  },
+  "results": {
+    "cases": [
+      {
+        "case": "backend-docs",
+        "methods": {
+          "keyword": {
+            "precision_at_5_judged": null,
+            "precision_at_10_judged": null,
+            "recall_at_20_pool": 0.0,
+            "mrr_judged": 0,
+            "ndcg_at_10_judged": 0.0,
+            "judged_at_10": 0.0,
+            "unjudged_returned": 0,
+            "returned": 0,
+            "empty": true,
+            "ids": [],
+            "learning_hit_at_3": false,
+            "preferred_at_3": 0.0,
+            "beginner_label_fraction": null,
+            "repository_diversity": 0,
+            "eligibility_violations": 0,
+            "elapsed_ms": 73.634
+          },
+          "semantic": {
+            "precision_at_5_judged": null,
+            "precision_at_10_judged": null,
+            "recall_at_20_pool": 0.0,
+            "mrr_judged": 0,
+            "ndcg_at_10_judged": 0.0,
+            "judged_at_10": 0.0,
+            "unjudged_returned": 0,
+            "returned": 0,
+            "empty": true,
+            "ids": [],
+            "learning_hit_at_3": false,
+            "preferred_at_3": 0.0,
+            "beginner_label_fraction": null,
+            "repository_diversity": 0,
+            "eligibility_violations": 0,
+            "elapsed_ms": 63.917
+          },
+          "hybrid": {
+            "precision_at_5_judged": null,
+            "precision_at_10_judged": null,
+            "recall_at_20_pool": 0.0,
+            "mrr_judged": 0,
+            "ndcg_at_10_judged": 0.0,
+            "judged_at_10": 0.0,
+            "unjudged_returned": 0,
+            "returned": 0,
+            "empty": true,
+            "ids": [],
+            "learning_hit_at_3": false,
+            "preferred_at_3": 0.0,
+            "beginner_label_fraction": null,
+            "repository_diversity": 0,
+            "eligibility_violations": 0,
+            "elapsed_ms": 63.235
+          },
+          "hybrid_with_profile": {
+            "precision_at_5_judged": 0.0,
+            "precision_at_10_judged": 0.0,
+            "recall_at_20_pool": 0.0,
+            "mrr_judged": 0,
+            "ndcg_at_10_judged": 0.1310456303875653,
+            "judged_at_10": 1.0,
+            "unjudged_returned": 0,
+            "returned": 2,
+            "empty": false,
+            "ids": [
+              4,
+              19
+            ],
+            "learning_hit_at_3": false,
+            "preferred_at_3": 0.0,
+            "beginner_label_fraction": 0.5,
+            "repository_diversity": 2,
+            "eligibility_violations": 0,
+            "elapsed_ms": 74.071
+          },
+          "personalized": {
+            "precision_at_5_judged": 0.0,
+            "precision_at_10_judged": 0.0,
+            "recall_at_20_pool": 0.0,
+            "mrr_judged": 0,
+            "ndcg_at_10_judged": 0.1310456303875653,
+            "judged_at_10": 1.0,
+            "unjudged_returned": 0,
+            "returned": 2,
+            "empty": false,
+            "ids": [
+              4,
+              19
+            ],
+            "learning_hit_at_3": false,
+            "preferred_at_3": 0.0,
+            "beginner_label_fraction": 0.5,
+            "repository_diversity": 2,
+            "eligibility_violations": 0,
+            "elapsed_ms": 16484.0,
+            "returned_method": "hybrid_retrieval",
+            "partial": true,
+            "explanations": 0,
+            "grounded_explanations": 0,
+            "invented_existing_skills": 0,
+            "verified_rate": 0.6666666666666666,
+            "checks": 3,
+            "model_calls": 2,
+            "input_tokens": 2242,
+            "output_tokens": 862,
+            "scores": {}
+          }
+        }
+      },
+      {
+        "case": "strict-keyboard",
+        "methods": {
+          "keyword": {
+            "precision_at_5_judged": 1.0,
+            "precision_at_10_judged": 1.0,
+            "recall_at_20_pool": 1.0,
+            "mrr_judged": 1.0,
+            "ndcg_at_10_judged": 1.0,
+            "judged_at_10": 1.0,
+            "unjudged_returned": 0,
+            "returned": 3,
+            "empty": false,
+            "ids": [
+              24,
+              13,
+              25
+            ],
+            "learning_hit_at_3": true,
+            "preferred_at_3": 0.6666666666666666,
+            "beginner_label_fraction": 0.3333333333333333,
+            "repository_diversity": 2,
+            "eligibility_violations": 0,
+            "elapsed_ms": 57.279
+          },
+          "semantic": {
+            "precision_at_5_judged": 1.0,
+            "precision_at_10_judged": 1.0,
+            "recall_at_20_pool": 0.6666666666666666,
+            "mrr_judged": 1.0,
+            "ndcg_at_10_judged": 0.688482449852666,
+            "judged_at_10": 1.0,
+            "unjudged_returned": 0,
+            "returned": 2,
+            "empty": false,
+            "ids": [
+              24,
+              25
+            ],
+            "learning_hit_at_3": true,
+            "preferred_at_3": 0.3333333333333333,
+            "beginner_label_fraction": 0.5,
+            "repository_diversity": 1,
+            "eligibility_violations": 0,
+            "elapsed_ms": 60.191
+          },
+          "hybrid": {
+            "precision_at_5_judged": 1.0,
+            "precision_at_10_judged": 1.0,
+            "recall_at_20_pool": 1.0,
+            "mrr_judged": 1.0,
+            "ndcg_at_10_judged": 0.9594535145926796,
+            "judged_at_10": 1.0,
+            "unjudged_returned": 0,
+            "returned": 3,
+            "empty": false,
+            "ids": [
+              24,
+              25,
+              13
+            ],
+            "learning_hit_at_3": true,
+            "preferred_at_3": 0.6666666666666666,
+            "beginner_label_fraction": 0.3333333333333333,
+            "repository_diversity": 2,
+            "eligibility_violations": 0,
+            "elapsed_ms": 48.821
+          },
+          "hybrid_with_profile": {
+            "precision_at_5_judged": 1.0,
+            "precision_at_10_judged": 1.0,
+            "recall_at_20_pool": 1.0,
+            "mrr_judged": 1.0,
+            "ndcg_at_10_judged": 1.0,
+            "judged_at_10": 1.0,
+            "unjudged_returned": 0,
+            "returned": 3,
+            "empty": false,
+            "ids": [
+              13,
+              24,
+              25
+            ],
+            "learning_hit_at_3": true,
+            "preferred_at_3": 0.6666666666666666,
+            "beginner_label_fraction": 0.3333333333333333,
+            "repository_diversity": 2,
+            "eligibility_violations": 0,
+            "elapsed_ms": 54.837
+          },
+          "personalized": {
+            "precision_at_5_judged": 1.0,
+            "precision_at_10_judged": 1.0,
+            "recall_at_20_pool": 1.0,
+            "mrr_judged": 1.0,
+            "ndcg_at_10_judged": 1.0,
+            "judged_at_10": 1.0,
+            "unjudged_returned": 0,
+            "returned": 3,
+            "empty": false,
+            "ids": [
+              13,
+              24,
+              25
+            ],
+            "learning_hit_at_3": true,
+            "preferred_at_3": 0.6666666666666666,
+            "beginner_label_fraction": 0.3333333333333333,
+            "repository_diversity": 2,
+            "eligibility_violations": 0,
+            "elapsed_ms": 6734.0,
+            "returned_method": "personalized_llm",
+            "partial": true,
+            "explanations": 3,
+            "grounded_explanations": 3,
+            "invented_existing_skills": 0,
+            "verified_rate": 1.0,
+            "checks": 3,
+            "model_calls": 1,
+            "input_tokens": 1111,
+            "output_tokens": 419,
+            "scores": {
+              "13": {
+                "skill_compatibility": 75.0,
+                "interest_alignment": 90.0,
+                "learning_value": 80.0,
+                "difficulty_suitability": 70.0,
+                "repository_health": 98.91333333333334,
+                "issue_freshness": 96.74
+              },
+              "24": {
+                "skill_compatibility": 50.0,
+                "interest_alignment": 90.0,
+                "learning_value": 80.0,
+                "difficulty_suitability": 70.0,
+                "repository_health": 98.91333333333334,
+                "issue_freshness": 96.74
+              },
+              "25": {
+                "skill_compatibility": 50.0,
+                "interest_alignment": 80.0,
+                "learning_value": 50.0,
+                "difficulty_suitability": 70.0,
+                "repository_health": 98.91333333333334,
+                "issue_freshness": 96.74
+              }
+            }
+          }
+        }
+      },
+      {
+        "case": "held-semantic",
+        "methods": {
+          "keyword": {
+            "precision_at_5_judged": 1.0,
+            "precision_at_10_judged": 1.0,
+            "recall_at_20_pool": 1.0,
+            "mrr_judged": 1.0,
+            "ndcg_at_10_judged": 0.8609101556836468,
+            "judged_at_10": 1.0,
+            "unjudged_returned": 0,
+            "returned": 1,
+            "empty": false,
+            "ids": [
+              10
+            ],
+            "learning_hit_at_3": true,
+            "preferred_at_3": 0.3333333333333333,
+            "beginner_label_fraction": 0.0,
+            "repository_diversity": 1,
+            "eligibility_violations": 0,
+            "elapsed_ms": 47.242
+          },
+          "semantic": {
+            "precision_at_5_judged": 1.0,
+            "precision_at_10_judged": 1.0,
+            "recall_at_20_pool": 1.0,
+            "mrr_judged": 1.0,
+            "ndcg_at_10_judged": 0.8609101556836468,
+            "judged_at_10": 1.0,
+            "unjudged_returned": 0,
+            "returned": 1,
+            "empty": false,
+            "ids": [
+              10
+            ],
+            "learning_hit_at_3": true,
+            "preferred_at_3": 0.3333333333333333,
+            "beginner_label_fraction": 0.0,
+            "repository_diversity": 1,
+            "eligibility_violations": 0,
+            "elapsed_ms": 66.296
+          },
+          "hybrid": {
+            "precision_at_5_judged": 1.0,
+            "precision_at_10_judged": 1.0,
+            "recall_at_20_pool": 1.0,
+            "mrr_judged": 1.0,
+            "ndcg_at_10_judged": 0.8609101556836468,
+            "judged_at_10": 1.0,
+            "unjudged_returned": 0,
+            "returned": 1,
+            "empty": false,
+            "ids": [
+              10
+            ],
+            "learning_hit_at_3": true,
+            "preferred_at_3": 0.3333333333333333,
+            "beginner_label_fraction": 0.0,
+            "repository_diversity": 1,
+            "eligibility_violations": 0,
+            "elapsed_ms": 62.509
+          },
+          "hybrid_with_profile": {
+            "precision_at_5_judged": 0.5,
+            "precision_at_10_judged": 0.5,
+            "recall_at_20_pool": 1.0,
+            "mrr_judged": 1.0,
+            "ndcg_at_10_judged": 0.938506417451168,
+            "judged_at_10": 1.0,
+            "unjudged_returned": 0,
+            "returned": 2,
+            "empty": false,
+            "ids": [
+              10,
+              11
+            ],
+            "learning_hit_at_3": true,
+            "preferred_at_3": 0.3333333333333333,
+            "beginner_label_fraction": 0.0,
+            "repository_diversity": 1,
+            "eligibility_violations": 0,
+            "elapsed_ms": 68.718
+          },
+          "personalized": {
+            "precision_at_5_judged": 0.5,
+            "precision_at_10_judged": 0.5,
+            "recall_at_20_pool": 1.0,
+            "mrr_judged": 1.0,
+            "ndcg_at_10_judged": 0.938506417451168,
+            "judged_at_10": 1.0,
+            "unjudged_returned": 0,
+            "returned": 2,
+            "empty": false,
+            "ids": [
+              10,
+              11
+            ],
+            "learning_hit_at_3": true,
+            "preferred_at_3": 0.3333333333333333,
+            "beginner_label_fraction": 0.0,
+            "repository_diversity": 1,
+            "eligibility_violations": 0,
+            "elapsed_ms": 4828.0,
+            "returned_method": "personalized_llm",
+            "partial": true,
+            "explanations": 2,
+            "grounded_explanations": 2,
+            "invented_existing_skills": 0,
+            "verified_rate": 1.0,
+            "checks": 2,
+            "model_calls": 1,
+            "input_tokens": 1030,
+            "output_tokens": 289,
+            "scores": {
+              "10": {
+                "skill_compatibility": 50.0,
+                "interest_alignment": 90.0,
+                "learning_value": 80.0,
+                "difficulty_suitability": 90.0,
+                "repository_health": 98.91333333333334,
+                "issue_freshness": 96.74
+              },
+              "11": {
+                "skill_compatibility": 50.0,
+                "interest_alignment": 70.0,
+                "learning_value": 50.0,
+                "difficulty_suitability": 90.0,
+                "repository_health": 98.91333333333334,
+                "issue_freshness": 96.74
+              }
+            }
+          }
+        }
+      }
+    ],
+    "summary": {
+      "keyword": {
+        "precision_at_5_judged": 1.0,
+        "precision_at_10_judged": 1.0,
+        "recall_at_20_pool": 0.6667,
+        "mrr_judged": 0.6667,
+        "ndcg_at_10_judged": 0.6203,
+        "judged_at_10": 0.6667,
+        "unjudged_returned": 0,
+        "returned": 1.3333,
+        "empty": 0.3333,
+        "learning_hit_at_3": 0.6667,
+        "preferred_at_3": 0.3333,
+        "beginner_label_fraction": 0.1667,
+        "repository_diversity": 1,
+        "eligibility_violations": 0,
+        "latency": {
+          "n": 3,
+          "mean_ms": 59.385,
+          "p50_ms": 57.279,
+          "p95_ms": 71.999,
+          "p99_ms": null
+        }
+      },
+      "semantic": {
+        "precision_at_5_judged": 1.0,
+        "precision_at_10_judged": 1.0,
+        "recall_at_20_pool": 0.5556,
+        "mrr_judged": 0.6667,
+        "ndcg_at_10_judged": 0.5165,
+        "judged_at_10": 0.6667,
+        "unjudged_returned": 0,
+        "returned": 1,
+        "empty": 0.3333,
+        "learning_hit_at_3": 0.6667,
+        "preferred_at_3": 0.2222,
+        "beginner_label_fraction": 0.25,
+        "repository_diversity": 0.6667,
+        "eligibility_violations": 0,
+        "latency": {
+          "n": 3,
+          "mean_ms": 63.468,
+          "p50_ms": 63.917,
+          "p95_ms": 66.058,
+          "p99_ms": null
+        }
+      },
+      "hybrid": {
+        "precision_at_5_judged": 1.0,
+        "precision_at_10_judged": 1.0,
+        "recall_at_20_pool": 0.6667,
+        "mrr_judged": 0.6667,
+        "ndcg_at_10_judged": 0.6068,
+        "judged_at_10": 0.6667,
+        "unjudged_returned": 0,
+        "returned": 1.3333,
+        "empty": 0.3333,
+        "learning_hit_at_3": 0.6667,
+        "preferred_at_3": 0.3333,
+        "beginner_label_fraction": 0.1667,
+        "repository_diversity": 1,
+        "eligibility_violations": 0,
+        "latency": {
+          "n": 3,
+          "mean_ms": 58.188,
+          "p50_ms": 62.509,
+          "p95_ms": 63.162,
+          "p99_ms": null
+        }
+      },
+      "hybrid_with_profile": {
+        "precision_at_5_judged": 0.5,
+        "precision_at_10_judged": 0.5,
+        "recall_at_20_pool": 0.6667,
+        "mrr_judged": 0.6667,
+        "ndcg_at_10_judged": 0.6899,
+        "judged_at_10": 1.0,
+        "unjudged_returned": 0,
+        "returned": 2.3333,
+        "empty": 0,
+        "learning_hit_at_3": 0.6667,
+        "preferred_at_3": 0.3333,
+        "beginner_label_fraction": 0.2778,
+        "repository_diversity": 1.6667,
+        "eligibility_violations": 0,
+        "latency": {
+          "n": 3,
+          "mean_ms": 65.875,
+          "p50_ms": 68.718,
+          "p95_ms": 73.536,
+          "p99_ms": null
+        }
+      },
+      "personalized": {
+        "precision_at_5_judged": 0.5,
+        "precision_at_10_judged": 0.5,
+        "recall_at_20_pool": 0.6667,
+        "mrr_judged": 0.6667,
+        "ndcg_at_10_judged": 0.6899,
+        "judged_at_10": 1.0,
+        "unjudged_returned": 0,
+        "returned": 2.3333,
+        "empty": 0,
+        "learning_hit_at_3": 0.6667,
+        "preferred_at_3": 0.3333,
+        "beginner_label_fraction": 0.2778,
+        "repository_diversity": 1.6667,
+        "eligibility_violations": 0,
+        "partial": 1,
+        "explanations": 1.6667,
+        "grounded_explanations": 1.6667,
+        "invented_existing_skills": 0,
+        "verified_rate": 0.8889,
+        "checks": 2.6667,
+        "model_calls": 1.3333,
+        "input_tokens": 1461,
+        "output_tokens": 523.3333,
+        "latency": {
+          "n": 3,
+          "mean_ms": 9348.667,
+          "p50_ms": 6734.0,
+          "p95_ms": 15509.0,
+          "p99_ms": null
+        }
+      }
+    },
+    "same_query_pairs": []
+  }
+}

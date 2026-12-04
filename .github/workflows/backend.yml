@@ -1,0 +1,68 @@
+name: Backend CI
+
+on:
+  pull_request:
+  push:
+    branches: [master, main]
+  workflow_dispatch:
+    inputs:
+      live_reranker:
+        description: Run the optional OpenRouter smoke test
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      pgvector:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_PASSWORD: ci-fixture-password
+          POSTGRES_DB: openscout_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d openscout_test"
+          --health-interval 2s --health-timeout 5s --health-retries 15
+    env:
+      DATABASE_URL: postgresql+asyncpg://postgres:ci-fixture-password@127.0.0.1:5432/openscout_test
+      TEST_DATABASE_URL: postgresql+asyncpg://postgres:ci-fixture-password@127.0.0.1:5432/openscout_test
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+      - run: uv python install
+      - run: uv sync --locked --dev
+      - run: uv run --locked alembic upgrade head
+      - run: uv run --locked ruff check .
+      - run: uv run --locked ruff format --check .
+      - run: uv run --locked coverage run --source=app -m pytest -q --junitxml=test-results/pytest.xml
+      - if: always()
+        run: uv run --locked coverage xml -o test-results/coverage.xml
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: backend-test-results
+          path: test-results/
+
+  live-reranker:
+    if: github.event_name == 'workflow_dispatch' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && inputs.live_reranker
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+      - run: uv python install
+      - run: uv sync --locked --dev
+      - run: uv run --locked pytest -q tests/test_recommendations.py::test_openrouter_recommendation_smoke
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_EVALUATION_KEY }}
+          RUN_REAL_RECOMMENDATION_TEST: "1"

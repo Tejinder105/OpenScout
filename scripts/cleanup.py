@@ -7,6 +7,12 @@ from sqlalchemy import and_, delete, func, or_, select
 
 from app.config import settings
 from app.database.connection import AsyncSessionLocal, engine
+from app.database.feedback import feedback_for_issue
+from app.database.feedback_models import (
+    RecommendationFeedback,
+    RecommendationItem,
+    RecommendationRun,
+)
 from app.database.models import GitHubIssue, Repository, SearchCache
 
 
@@ -15,11 +21,37 @@ async def run(apply_changes: bool = False) -> None:
     unused_cutoff = now - timedelta(days=settings.UNUSED_ISSUE_RETENTION_DAYS)
     closed_cutoff = now - timedelta(days=settings.CLOSED_ISSUE_RETENTION_DAYS)
     expired_cache = SearchCache.expires_at <= now
-    eligible_issue = or_(
-        and_(
-            GitHubIssue.state == "open", GitHubIssue.last_accessed_at <= unused_cutoff
+    eligible_issue = and_(
+        ~feedback_for_issue(GitHubIssue.id, feedback_type="bookmarked"),
+        or_(
+            and_(
+                GitHubIssue.state == "open",
+                GitHubIssue.last_accessed_at <= unused_cutoff,
+            ),
+            and_(
+                GitHubIssue.state == "closed", GitHubIssue.updated_at <= closed_cutoff
+            ),
         ),
-        and_(GitHubIssue.state == "closed", GitHubIssue.updated_at <= closed_cutoff),
+    )
+    exposure_cutoff = now - timedelta(days=settings.FEEDBACK_RETENTION_DAYS)
+    protected_runs = (
+        select(1)
+        .select_from(RecommendationItem)
+        .join(
+            RecommendationFeedback,
+            RecommendationFeedback.recommendation_item_id == RecommendationItem.id,
+        )
+        .where(
+            RecommendationItem.run_id == RecommendationRun.id,
+            or_(
+                RecommendationFeedback.feedback_type == "bookmarked",
+                RecommendationFeedback.updated_at > exposure_cutoff,
+            ),
+        )
+        .exists()
+    )
+    expired_runs = and_(
+        RecommendationRun.created_at <= exposure_cutoff, ~protected_runs
     )
     repository_issues = select(GitHubIssue.id).where(
         GitHubIssue.repository_id == Repository.id
@@ -28,6 +60,9 @@ async def run(apply_changes: bool = False) -> None:
     try:
         async with AsyncSessionLocal.begin() as session:
             if apply_changes:
+                exposure_count = (
+                    await session.execute(delete(RecommendationRun).where(expired_runs))
+                ).rowcount
                 expired = await session.execute(
                     delete(SearchCache).where(expired_cache)
                 )
@@ -55,6 +90,11 @@ async def run(apply_changes: bool = False) -> None:
                     )
                     repository_count += result.rowcount
             else:
+                exposure_count = await session.scalar(
+                    select(func.count())
+                    .select_from(RecommendationRun)
+                    .where(expired_runs)
+                )
                 expired_count = await session.scalar(
                     select(func.count()).select_from(SearchCache).where(expired_cache)
                 )
@@ -70,10 +110,12 @@ async def run(apply_changes: bool = False) -> None:
         await engine.dispose()
 
     if apply_changes:
+        print(f"Expired recommendation runs deleted: {exposure_count}")
         print(f"Expired search cache entries deleted: {expired_count}")
         print(f"Issues deleted: {issue_count}")
         print(f"Repositories deleted: {repository_count}")
     else:
+        print(f"Recommendation runs eligible for expiration: {exposure_count}")
         print(f"Expired search cache entries: {expired_count}")
         print(f"Issues eligible for deletion: {issue_count}")
         print(f"Repositories eligible for deletion after cleanup: {repository_count}")

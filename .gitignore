@@ -8,4 +8,6 @@ wheels/
 .env
 # Virtual environments
 .venv
-tests
+/.coverage
+/coverage.xml
+/test-results/

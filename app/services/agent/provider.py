@@ -1,14 +1,29 @@
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from typing import Protocol
 
-from openai import APIError, AsyncOpenAI
+from openai import APIConnectionError, APIError, APIStatusError, AsyncOpenAI
 from pydantic import BaseModel
 
 from app.config import settings
+from app.telemetry import current_telemetry
 
 
 class ProviderError(RuntimeError):
     pass
+
+
+class RetryableProviderError(ProviderError):
+    pass
+
+
+def consume_llm_request() -> None:
+    telemetry = current_telemetry.get()
+    if telemetry is not None:
+        if telemetry.llm_requests >= settings.AGENT_MAX_LLM_REQUESTS:
+            raise ProviderError("Shared model request budget exhausted")
+        telemetry.llm_requests += 1
 
 
 @dataclass(frozen=True)
@@ -69,18 +84,26 @@ def strict_schema(model: type[BaseModel]) -> dict:
 
 
 class OpenRouterClient:
-    def __init__(self, client: AsyncOpenAI):
+    def __init__(
+        self,
+        client: AsyncOpenAI,
+        *,
+        model: str | None = None,
+        max_output_tokens: int | None = None,
+    ):
         self.client = client
+        self.model = model or settings.AGENT_MODEL
+        self.max_output_tokens = max_output_tokens or settings.AGENT_MAX_OUTPUT_TOKENS
 
     @staticmethod
-    def connect() -> AsyncOpenAI:
+    def connect(*, max_retries: int = 0) -> AsyncOpenAI:
         key = settings.OPENROUTER_API_KEY.get_secret_value()
         if not key:
             raise ProviderError("OpenRouter is not configured")
         return AsyncOpenAI(
             api_key=key,
             base_url=settings.OPENROUTER_BASE_URL,
-            max_retries=1,
+            max_retries=max_retries,
             timeout=min(25, settings.AGENT_TIMEOUT_SECONDS),
         )
 
@@ -92,14 +115,14 @@ class OpenRouterClient:
         tools: list[dict],
     ) -> ModelTurn:
         try:
+            consume_llm_request()
             response = await self.client.responses.create(
-                model=settings.AGENT_MODEL,
+                model=self.model,
                 instructions=instructions,
                 input=items,
                 tools=tools,
-                parallel_tool_calls=False,
                 store=False,
-                max_output_tokens=settings.AGENT_MAX_OUTPUT_TOKENS,
+                max_output_tokens=self.max_output_tokens,
                 text={
                     "format": {
                         "type": "json_schema",
@@ -110,6 +133,16 @@ class OpenRouterClient:
                 },
                 extra_body={"provider": {"require_parameters": True}},
             )
+        except APIConnectionError:
+            raise RetryableProviderError("OpenRouter connection failed") from None
+        except APIStatusError as exc:
+            if exc.status_code >= 500 and "retry-after" not in exc.response.headers:
+                raise RetryableProviderError(
+                    f"OpenRouter request failed (HTTP {exc.status_code})"
+                ) from None
+            raise ProviderError(
+                f"OpenRouter request failed (HTTP {exc.status_code})"
+            ) from None
         except APIError:
             raise ProviderError("OpenRouter request failed") from None
 
@@ -133,3 +166,32 @@ class OpenRouterClient:
             input_tokens=response.usage.input_tokens if response.usage else None,
             output_tokens=response.usage.output_tokens if response.usage else None,
         )
+
+
+def configured_model() -> str:
+    return (
+        settings.GEMINI_MODEL
+        if settings.AGENT_PROVIDER == "gemini"
+        else settings.AGENT_MODEL
+    )
+
+
+def provider_key_configured() -> bool:
+    key = (
+        settings.GEMINI_API_KEY
+        if settings.AGENT_PROVIDER == "gemini"
+        else settings.OPENROUTER_API_KEY
+    )
+    return bool(key.get_secret_value())
+
+
+@asynccontextmanager
+async def connect_model() -> AsyncIterator[ModelClient]:
+    if settings.AGENT_PROVIDER == "gemini":
+        from app.services.agent.gemini import GeminiClient
+
+        async with GeminiClient.connect() as client:
+            yield GeminiClient(client)
+    else:
+        async with OpenRouterClient.connect() as sdk:
+            yield OpenRouterClient(sdk)

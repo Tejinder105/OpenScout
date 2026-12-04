@@ -139,20 +139,27 @@ retrieval endpoints keep their previous request and response formats.
 
 ### Configuration
 
-Run `uv sync --locked` and set `OPENROUTER_API_KEY` in the environment or local `.env`.
-OpenScout uses the asynchronous OpenAI SDK against OpenRouter's Responses API. The
-default model's OpenAI and Azure endpoints advertise native tools and structured
-outputs. Routing uses `require_parameters: true`. If you change the model, check its
-provider capabilities and run the opt-in smoke test.
-[Default model capabilities](https://openrouter.ai/openai/gpt-4.1-mini/providers) ·
-[Responses API](https://openrouter.ai/docs/api/api-reference/responses/create-a-response) ·
-[Provider routing](https://openrouter.ai/docs/guides/routing/provider-selection)
+Run `uv sync --locked`, put `GEMINI_API_KEY` in the local `.env` or environment, and
+restart the API. The default provider calls Google's Gemini Interactions API directly
+with `gemini-3.5-flash-lite`. Use a Gemini Developer API free-tier project to stay
+within free quotas. Gemini requests use `store=false` for stateless interaction replay.
+Google may use free-tier inputs and outputs for product improvement, so run the smoke
+test with synthetic data. [Gemini pricing](https://ai.google.dev/gemini-api/docs/pricing#gemini-3.5-flash-lite) ·
+[Gemini capabilities](https://ai.google.dev/gemini-api/docs/models/gemini-3.5-flash-lite) ·
+[Interactions API](https://ai.google.dev/gemini-api/docs/interactions)
+
+Set `AGENT_PROVIDER=openrouter` and `OPENROUTER_API_KEY` to use the existing OpenRouter
+Responses API adapter. It sends the exact configured OpenRouter model ID with
+`require_parameters: true`. [OpenRouter Responses API](https://openrouter.ai/docs/api/api-reference/responses/create-a-response)
 
 | Setting | Default | Use |
 | --- | --- | --- |
-| `OPENROUTER_API_KEY` | Empty | Provider credential |
-| `OPENROUTER_BASE_URL` | `https://openrouter.ai/api/v1` | OpenAI-compatible endpoint |
-| `AGENT_MODEL` | `openai/gpt-4.1-mini` | Model for extraction and agent turns |
+| `AGENT_PROVIDER` | `gemini` | Select `gemini` or `openrouter` |
+| `GEMINI_API_KEY` | Empty | Google Gemini API credential |
+| `GEMINI_MODEL` | `gemini-3.5-flash-lite` | Direct Gemini model for extraction and agent turns |
+| `OPENROUTER_API_KEY` | Empty | OpenRouter credential |
+| `OPENROUTER_BASE_URL` | `https://openrouter.ai/api/v1` | OpenRouter endpoint |
+| `AGENT_MODEL` | `baidu/ernie-5.5-flash-preview:free` | OpenRouter model for extraction and agent turns |
 | `AGENT_MAX_STEPS` | 5 | Agent rounds after preference extraction |
 | `AGENT_MAX_TOOL_CALLS` | 8 | Proposed calls processed, including duplicates and rejected calls |
 | `AGENT_MAX_SEARCH_CALLS` | 2 | Distinct search executions |
@@ -248,8 +255,8 @@ in the issue corpus. Live evaluation sends model requests and may perform normal
 discovery.
 
 The Day 5 verification run passed 83 tests with PostgreSQL integration enabled,
-including all 18 scripted agent scenarios. The opt-in OpenRouter smoke test and live
-evaluation require `OPENROUTER_API_KEY`. A separate live GitHub check verified the
+including all 18 scripted agent scenarios. The opt-in provider smoke test and live
+evaluation require the selected provider's key. A separate live GitHub check verified the
 public profile, repository sample, and repository lookup by name and ID. The existing
 embedding smoke test passed separately using the pinned Sentence Transformers model.
 
@@ -404,9 +411,285 @@ Run `uv run pytest -q` for the regression suite. Set `TEST_DATABASE_URL` to a
 PostgreSQL database with pgvector and test-schema creation permission for integration
 coverage. Those tests exercise ownership, credential hashing, message ordering,
 concurrent updates, rollback, idempotency, deletion, and saved hard constraints
-against the real retrieval pipeline. Live authenticated LLM testing requires
-`OPENROUTER_API_KEY`.
+against the real retrieval pipeline. Live authenticated LLM testing requires the
+selected provider's key.
 
 The full verification run passed 117 tests, including PostgreSQL integration and
 the pinned embedding smoke test. The live OpenRouter test was skipped because a
 key was unavailable. Alembic reported no schema drift after the local migration.
+
+## Personalized issue recommendations (Day 7)
+
+Apply migration `be701f4c230a` with `uv run alembic upgrade head`. It adds issue
+lock state and verification snapshots, along with nullable repository visibility,
+archive, issue-tracking, and last-push metadata. Existing issue embeddings remain
+usable when their content hash still matches. The application learns the new
+repository fields through GitHub discovery and synchronization.
+
+### Request flow
+
+1. Authenticate the developer and build an effective profile from Day 6 preferences.
+   Keep existing skills, languages, and frameworks separate from learning goals.
+   Temporary operations apply to the request. Standalone recommendations never
+   write to the developer profile.
+2. Reuse trusted agent search candidates when coverage is sufficient. Otherwise
+   retrieve up to 50 candidates with the existing keyword, vector, and reciprocal
+   rank fusion (RRF) pipeline. Use existing GitHub discovery when enabled and local
+   coverage falls short. Apply SQL and backend eligibility checks before reranking.
+3. Send up to 20 eligible candidates to the configured OpenRouter model, with bounded
+   excerpts and relevant profile fields. Rank them in Python and keep original
+   retrieval order and issue ID as tie-breakers. RRF scores are exposed as retrieval
+   metadata and do not contribute to the personalized score.
+4. Walk the ranked list and check issues sequentially using the GitHub issue endpoint.
+   Replace rejected candidates until the requested count, deadline, or verification
+   budget is reached. Return the verified subset and explain any shortfall.
+
+The request defaults to 10 recommendations and accepts up to 20. The normal
+verification window is 15 candidates. Requests for more than 15 raise that window
+to the requested count, within the shared GitHub HTTP request budget.
+Discovery reserves capacity for verification. Chat uses the remaining agent
+deadline and GitHub budget. The default recommendation deadline is 60 seconds.
+See [.env.example](.env.example) for the full list of limits and overrides.
+
+### Ranking and explanation validation
+
+| Ranking factor | Weight | Source |
+| --- | ---: | --- |
+| Skill compatibility | 30% | Existing skills and issue evidence |
+| Interest alignment | 25% | Current request and developer interests |
+| Learning value | 20% | Stated learning goals |
+| Difficulty suitability | 15% | Experience or preferred difficulty |
+| Repository health | 5% | Archived status, issue tracking, and push activity |
+| Issue freshness | 5% | Issue update time from GitHub |
+
+The four model dimensions use the same 0–100 anchors across batches.
+0–20 means little demonstrated compatibility, 21–40 weak, 41–60 partial,
+61–80 good, and 81–100 strong. A missing dimension uses 50 with an uncertainty
+indicator. Difficulty is beginner, intermediate, advanced, or unknown. Beginner
+requires an explicit label or affirmation. Missing repository signals also
+contribute 50. Recent activity decays as `100 / (1 + days / 90)` for both
+last push and last issue update. A repository's stars can satisfy a developer's
+minimum, but stars do not contribute to repository health. Old issues remain
+eligible. Match scores are weighted compatibility ratings.
+
+The `EvaluationBatch` schema requires one bounded `CandidateEvaluation` per
+supplied issue ID. It carries dimension scores, inferred difficulty, existing
+skill matches, possible gaps and learning opportunities, evidence, uncertainty,
+and possible hard conflicts. The backend checks ID coverage and duplicates,
+validates exact quotes against the supplied title, body, or label, and checks
+skill claims against the cited text and the developer's supplied skills.
+Only validated evaluations enter the personalized ranking. When individual
+evaluations fail grounding, the service keeps valid evaluations and uses the
+remaining call budget to retry rejected candidates. An evaluation can retain
+its verified excerpts after unsupported optional claims are removed. Issue content is untrusted
+data, and the backend builds the public explanation from approved reason fields
+and evidence. It resolves titles, URLs, and repository identity from stored or
+verified GitHub records. The default model budget is two calls, including any
+request-only extraction, with up to 4,000 output tokens per call.
+[OpenRouter structured output support](https://openrouter.ai/openai/gpt-4.1-mini)
+
+### Availability and failure handling
+
+The verifier checks issue identity, open state, assignment, lock state, and the
+issue versus pull request type. It applies public, archived, and issue-tracking
+metadata when available and rechecks developer restrictions after refresh. Strict
+semantic requirements need explicit supporting labels. Candidates with uncertain
+compliance are withheld. The service verifies by issue endpoint even when the
+request disables GitHub *discovery*.
+[GitHub issue endpoint](https://docs.github.com/en/rest/issues/issues#get-an-issue)
+
+Verification records carry a status, a timestamp, a content hash, and an ETag
+when GitHub supplies one. Possible outcomes are `verified_open_unassigned`,
+`closed`, `assigned`, `locked`, `not_found_or_inaccessible`, `ineligible`, and
+`verification_failed`. Only verified open and unassigned issues appear in
+recommendations. Availability `source` is `github` when checked in the request
+and `cache` when reused within the default five-minute TTL. Expired snapshots
+can use an ETag conditional request when the stored issue and repository
+versions still match. A 304 renews the prior valid check. Synchronization and
+content changes invalidate outdated snapshots.
+[GitHub conditional requests](https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api#use-conditional-requests-if-appropriate)
+
+Live updates use the ingestion UPSERT. A title or body change makes its old
+embedding stale through Day 3's content hash comparison. Assignment and comment
+changes alone leave a matching embedding valid. If evidence-bearing data changes
+after reranking, the service skips that personalized result. Inaccessibility
+is tracked separately from closed state. Rate limits and deadline exhaustion
+return the verified results gathered so far.
+
+When no model evaluation can be validated, the response uses
+`ranking_method: hybrid_retrieval`. This fallback still goes through verification
+and has null personalized scores and explanations. The service does not persist
+a recommendation cache. Chat idempotency receipts can replay recommendations
+while their verification snapshots and profile version remain current.
+
+### API and chat
+
+`POST /api/recommendations` requires the bearer token from `POST /api/auth/sessions`.
+Identity comes from authentication. The body is a `RecommendationRequest`.
+
+```json
+{
+  "query": "Find beginner-friendly AI backend issues",
+  "limit": 10,
+  "allow_github_discovery": true,
+  "temporary_preferences": [
+    {
+      "scope": "temporary",
+      "field": "excluded_languages",
+      "operation": "ADD",
+      "value": ["JavaScript"]
+    }
+  ]
+}
+```
+
+The `RecommendationResponse` contains `request_id`, `ranking_method`, `partial`,
+`limitations`, `processing_ms`, and ordered `recommendations`. Each item contains
+issue ID, number, title, URL, labels, repository metadata, rank, availability
+timestamp and source, and the ranking fields. A personalized item has the weighted
+score, six component scores, difficulty estimate, grounded explanation, matching
+skills, possible gaps, and learning opportunities. The route reports invalid
+inputs or conflicting preferences with HTTP 422 and database or retrieval
+unavailability with HTTP 503.
+
+An authenticated `POST /api/agent/chat` can invoke `recommend_issues` with a query,
+temporary operations, and a result limit. The agent returns the authoritative
+service payload in `recommendation` and the verified issues in its usual candidate
+fields. `search_issues` remains available for browsing. The recommendation tool
+ends the turn after producing a result.
+
+### Testing and initial evaluation
+
+Run `uv run pytest -q`. Set `TEST_DATABASE_URL` to an isolated PostgreSQL database
+with pgvector and schema creation permissions to include database tests.
+`RUN_REAL_RECOMMENDATION_TEST=1` enables the OpenRouter smoke test.
+`RUN_REAL_EMBEDDING_TEST=1` enables the pinned embedding smoke test.
+
+Run `uv run python -m scripts.evaluate_recommendations` with
+`TEST_DATABASE_URL` set to build an isolated evaluation schema. The script uses
+the existing 28-issue fixture and three manually judged profiles in
+[evaluations/recommendation_profiles.json](evaluations/recommendation_profiles.json).
+It compares keyword, semantic, hybrid, and personalized ranking under the same
+availability fixture. `--live-reranker` uses the configured OpenRouter model and
+reports actual usage. Verification remains simulated throughout the fixture
+evaluation. The script reports Precision@10, NDCG@10, preferred and learning-goal
+hits, constraint violations, grounding, verification rate, tokens, and latency.
+
+| Method | Precision@10 | NDCG@10 | Preferred matches in top 3 | Mean latency |
+| --- | ---: | ---: | ---: | ---: |
+| Keyword | 0.333 | 0.917 | 44.4% | 57.6 ms |
+| Semantic | 0.167 | 0.519 | 44.4% | 68.7 ms |
+| Hybrid | 0.333 | 0.897 | 44.4% | 86.3 ms |
+| Personalized OpenRouter | 0.333 | 0.935 | 55.6% | 16.54 s |
+
+The live reranker used one call per profile and reported 3,808 input tokens and
+1,990 output tokens in total. The fixture produced 14 recommendations with
+validated excerpts, zero observed hard constraint violations, and a 94.4% mean
+simulated verification pass rate for the personalized path. All three profiles
+had a judged learning-goal match in their top three. The three-profile sample
+is too small to establish a general quality improvement.
+
+The PostgreSQL regression run passed 163 tests with two opt-in network tests
+skipped. The separate OpenRouter smoke test and a live GitHub issue lookup passed.
+The optional legacy chat smoke returned HTTP 503 when its GitHub profile tool
+timed out, and the same profile lookup succeeded in a separate diagnostic run.
+Migration upgrade, downgrade, and re-upgrade passed on disposable PostgreSQL.
+
+Structured temporary preferences are the most precise way to express hard
+restrictions. Explicit natural-language restrictions that cannot be resolved
+from supported clauses produce a partial response with no recommendations.
+Repository metadata can lag GitHub when an issue response has no repository
+details. The fixture is small, and its latency excludes live GitHub verification.
+Request logs contain counts, model token usage, elapsed time, and verification
+outcomes keyed by request ID. They omit user messages, profiles, and credentials.
+
+### Implementation files
+
+| Area | Files |
+| --- | --- |
+| Settings | `app/config.py`, `.env.example` |
+| API and schemas | `app/main.py`, `app/api/routes/recommendations.py`, `app/schemas/recommendation.py`, `app/schemas/recommendation_request.py`, `app/schemas/memory.py` |
+| Pipeline and ranking | `app/services/recommendation/pipeline.py`, `reranker.py`, and `scoring.py` in the same directory |
+| Agent integration | `app/services/agent/provider.py`, `app/services/agent/runner.py`, `app/services/memory/chat.py` |
+| Retrieval and discovery | `app/database/retrieval.py`, `app/schemas/retrieval.py`, `app/services/search.py` |
+| Verification and persistence | `app/services/recommendation/verification.py`, `app/services/github.py`, `app/services/synchronization.py`, `app/database/models.py`, `app/database/repository.py`, `app/schemas/issue.py`, and migration `be701f4c230a` |
+| Tests and evaluation | `.gitignore`, `tests/test_recommendations.py`, `tests/test_recommendations_postgres.py`, `scripts/evaluate_recommendations.py`, `evaluations/recommendation_profiles.json` |
+
+## Feedback and backend evaluation (Day 8)
+
+Run `uv run alembic upgrade head` to apply `ca927ff50e10`. The recommendation
+API and authenticated chat return `recommendation_run_id` and one
+`recommendation_item_id` per served issue. Use the item ID for feedback. Run
+tracking stores the displayed rank, verification snapshot, profile version, and
+ranking configuration fingerprint. Issue cleanup can remove the original issue
+without deleting its exposure snapshot.
+
+### Feedback API
+
+All routes require the developer's bearer session and scope reads and writes to
+that account. Unknown and other users' IDs return HTTP 404.
+
+| Method | Path | Behavior |
+| --- | --- | --- |
+| POST | `/api/feedback` | Create explicit feedback or record an engagement event |
+| GET | `/api/feedback?limit=20&offset=0` | Read paginated feedback history |
+| GET | `/api/feedback/summary` | Count the developer's explicit feedback by type and reason |
+| PATCH | `/api/feedback/{id}` | Edit an explicit rating, reason, or comment |
+| DELETE | `/api/feedback/{id}` | Remove feedback or an engagement event |
+| DELETE | `/api/auth/account` | Delete the authenticated account and its profile, sessions, and feedback |
+
+```json
+{
+  "recommendation_item_id": "58ea3c5b-1d6a-4ee3-b98f-86beacaa2ac0",
+  "feedback_type": "not_interested",
+  "reason": "outside_current_focus"
+}
+```
+
+Explicit types are `helpful`, `not_helpful`, `not_interested`, `too_difficult`,
+`too_easy`, `wrong_technology`, and `already_unavailable`. The separate
+`viewed`, `opened_on_github`, and `bookmarked` events describe engagement.
+A repeat of the same POST returns the existing row. Use PATCH to replace an
+explicit rating. Comments permit at most 500 characters and recognizable
+credentials are redacted. Engagement events accept no comment or reason.
+
+`FEEDBACK_PERSONALIZATION_ENABLED` defaults to false. When enabled, the next
+recommendation request suppresses issues the same developer marked
+`not_interested`. This setting leaves saved profile preferences independent
+from feedback. The cleanup command uses `FEEDBACK_RETENTION_DAYS` and preserves
+recently discussed exposures and active bookmarks. A bookmark protects the
+underlying issue from regular retention cleanup.
+
+### HTTP contract and operations
+
+Errors have `error.code`, `error.message`, `error.request_id`, and
+`error.retryable`. Responses include `X-Request-ID`. Chat errors also retain
+the existing chat status and conversation response fields. Rate limits use
+HTTP 429 and `Retry-After`. The worker enforces per-peer and concurrent
+limits on expensive POST routes. Configure the reverse proxy to replace
+untrusted forwarding headers and enforce a shared quota across workers.
+A single request shares an LLM call cap across Gemini, OpenRouter, and their
+application retries. The GitHub and PostgreSQL clients use bounded pools.
+
+### Reproducing the report
+
+Set `TEST_DATABASE_URL` to a disposable pgvector database with migrations
+applied, and make the pinned embedding model available.
+
+```powershell
+uv run --locked python -m scripts.evaluate_day8
+uv run --locked python -m scripts.evaluate_day8 --category personalization --live-reranker
+uv run --locked python -m scripts.evaluate_day8 --category memory --live-github
+```
+
+The default uses fixture providers. The live option sends three synthetic
+held-out cases to OpenRouter within the existing per-case call and token caps.
+The unified report records dataset hashes, Git revision, prompt hashes, model
+identity, retrieval and ranking settings, per-case outcomes and runtime metrics.
+See the [baseline audit](docs/day8-baseline.md), [Day 8 report](docs/day8-report.md),
+and [machine-readable results](docs/day8-results.json).
+The [bounded live OpenRouter sample](docs/day8-live-sample.json) records the
+separate provider measurements.
+GitHub Actions runs locked dependencies, migrations, lint, formatting, coverage,
+and tests on pull requests. The live job requires explicit dispatch on the default branch.
+[uv CI setup](https://docs.astral.sh/uv/guides/integration/github/)

@@ -7,7 +7,7 @@ from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
 from app.config import settings
-from app.database import memory_models, models  # noqa: F401 - Register models with Base.metadata.
+from app.database import feedback_models, memory_models, models  # noqa: F401 - Register models with Base.metadata.
 from app.database.connection import Base
 
 # this is the Alembic Config object, which provides

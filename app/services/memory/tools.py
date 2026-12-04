@@ -6,7 +6,13 @@ from pydantic import Field
 from app.schemas.agent import AgentModel, HardRequirements
 from app.schemas.memory import PreferenceUpdate, ProfilePreferences
 from app.services.agent.tools import TOOLS, SearchArgs, Tool
-from app.services.memory.merge import MergeResult, PreferenceConflict, collection, merge
+from app.services.memory.merge import (
+    MergeResult,
+    PreferenceConflict,
+    collection,
+    merge,
+    supported,
+)
 
 _GENERIC_SEARCH = re.compile(
     r"\b(?:something (?:new|else)|what should i work on|another (?:issue|task)|recommend (?:me )?something)\b",
@@ -60,9 +66,13 @@ class MemoryTools:
     ) -> ProfileToolResult:
         # Identity and the current message were bound by the authenticated service.
         # The model may acknowledge a staged operation, but cannot introduce a new one here.
-        approved = {(signature(update), update.evidence) for update in self.approved}
+        approved = {signature(update): update.evidence for update in self.approved}
         if any(
-            (signature(update), update.evidence) not in approved
+            signature(update) not in approved
+            or (
+                update.evidence != approved[signature(update)]
+                and not supported(update, self.latest, [])
+            )
             for update in args.updates
         ):
             raise PreferenceConflict(

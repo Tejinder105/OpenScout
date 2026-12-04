@@ -6,6 +6,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
+from app.database.feedback import record_exposure
 from app.database.memory_models import (
     ChatReceipt,
     Conversation,
@@ -379,6 +380,14 @@ async def finish_chat(
             receipt.id,
             "assistant",
             content[: settings.MEMORY_MESSAGE_MAX_LENGTH],
+        )
+    if response.recommendation is not None:
+        response.recommendation = await record_exposure(
+            db,
+            user_id,
+            response.recommendation,
+            response.profile_version,
+            conversation.id,
         )
     receipt.response = response.model_dump(mode="json")
     receipt.finished = True

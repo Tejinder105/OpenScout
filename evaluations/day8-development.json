@@ -1,0 +1,787 @@
+{
+  "version": "day8.1",
+  "corpus": "retrieval_fixture.json",
+  "label_provenance": "Manually assigned by the implementing assistant against the synthetic issue texts. Independent human review pending.",
+  "scale": {
+    "0": "irrelevant",
+    "1": "slightly relevant",
+    "2": "relevant",
+    "3": "highly relevant"
+  },
+  "split": "development",
+  "retrieval": [
+    {
+      "id": "R01",
+      "query": "FastAPI",
+      "filters": {
+        "language": "Python"
+      },
+      "grades": {
+        "1": 3,
+        "3": 3,
+        "4": 1,
+        "5": 0
+      }
+    },
+    {
+      "id": "R02",
+      "query": "request validation errors in web API",
+      "filters": {
+        "repository": "fixture/py-api"
+      },
+      "grades": {
+        "3": 3,
+        "1": 1,
+        "4": 0
+      }
+    },
+    {
+      "id": "R03",
+      "query": "OAuth",
+      "filters": {},
+      "grades": {
+        "2": 3,
+        "23": 3,
+        "1": 0
+      }
+    },
+    {
+      "id": "R04",
+      "query": "rotate expiring sign in credentials",
+      "filters": {
+        "language": "Python"
+      },
+      "grades": {
+        "2": 3,
+        "4": 0
+      }
+    },
+    {
+      "id": "R05",
+      "query": "SQLAlchemy",
+      "filters": {},
+      "grades": {
+        "17": 3,
+        "19": 3,
+        "18": 1,
+        "1": 0
+      }
+    },
+    {
+      "id": "R06",
+      "query": "asyncpg",
+      "filters": {},
+      "grades": {
+        "18": 3,
+        "17": 1,
+        "20": 0
+      }
+    },
+    {
+      "id": "R07",
+      "query": "pgvector",
+      "filters": {},
+      "grades": {
+        "10": 3,
+        "9": 1,
+        "11": 1,
+        "12": 0
+      }
+    },
+    {
+      "id": "R08",
+      "query": "approximate vector nearest neighbors tuning",
+      "filters": {},
+      "grades": {
+        "10": 3,
+        "9": 0,
+        "11": 0
+      }
+    },
+    {
+      "id": "R09",
+      "query": "speed up joins and diagnose slow database statements",
+      "filters": {
+        "min_stars": 2000
+      },
+      "grades": {
+        "9": 3,
+        "12": 3,
+        "10": 1
+      }
+    },
+    {
+      "id": "R10",
+      "query": "bulk write throughput for ingestion",
+      "filters": {},
+      "grades": {
+        "20": 3,
+        "19": 1,
+        "17": 0
+      }
+    },
+    {
+      "id": "R11",
+      "query": "database connection recovery after restart",
+      "filters": {},
+      "grades": {
+        "18": 3,
+        "17": 0
+      }
+    },
+    {
+      "id": "R12",
+      "query": "LLM",
+      "filters": {},
+      "grades": {
+        "5": 3,
+        "6": 3,
+        "7": 3,
+        "8": 2,
+        "16": 0
+      }
+    },
+    {
+      "id": "R13",
+      "query": "AI agents retry external tools",
+      "filters": {},
+      "grades": {
+        "5": 3,
+        "6": 1,
+        "7": 1,
+        "8": 0
+      }
+    },
+    {
+      "id": "R14",
+      "query": "validate JSON model responses",
+      "filters": {},
+      "grades": {
+        "6": 3,
+        "5": 1,
+        "7": 0
+      }
+    },
+    {
+      "id": "R15",
+      "query": "retrieval augmented generation evaluation",
+      "filters": {},
+      "grades": {
+        "8": 3,
+        "6": 1,
+        "7": 0
+      }
+    },
+    {
+      "id": "R16",
+      "query": "React keyboard accessibility",
+      "filters": {
+        "required_labels": [
+          "accessibility"
+        ],
+        "language": "TypeScript"
+      },
+      "grades": {
+        "13": 3,
+        "14": 0
+      }
+    },
+    {
+      "id": "R17",
+      "query": "make selected key focus easier to see",
+      "filters": {
+        "required_labels": [
+          "accessibility"
+        ]
+      },
+      "grades": {
+        "13": 2,
+        "24": 3,
+        "25": 1
+      }
+    },
+    {
+      "id": "R18",
+      "query": "frontend first load JavaScript size",
+      "filters": {},
+      "grades": {
+        "14": 3,
+        "15": 0,
+        "16": 0
+      }
+    },
+    {
+      "id": "R19",
+      "query": "responsive tables for mobile screens",
+      "filters": {},
+      "grades": {
+        "16": 3,
+        "13": 0,
+        "14": 0
+      }
+    },
+    {
+      "id": "R20",
+      "query": "beginner friendly documentation on contributing",
+      "filters": {
+        "repository": "fixture/dev-guides",
+        "required_labels": [
+          "good first issue"
+        ]
+      },
+      "grades": {
+        "21": 3,
+        "22": 3
+      }
+    },
+    {
+      "id": "R21",
+      "query": "fix broken links",
+      "filters": {
+        "required_labels": [
+          "documentation"
+        ]
+      },
+      "grades": {
+        "21": 3,
+        "22": 0,
+        "3": 0
+      }
+    },
+    {
+      "id": "R22",
+      "query": "documentation",
+      "filters": {
+        "required_labels": [
+          "documentation"
+        ]
+      },
+      "grades": {
+        "3": 3,
+        "8": 3,
+        "11": 3,
+        "15": 3,
+        "19": 3,
+        "21": 3,
+        "22": 3,
+        "2": 0
+      }
+    },
+    {
+      "id": "R23",
+      "query": "TypeScript theme customization",
+      "filters": {
+        "excluded_labels": [
+          "bug"
+        ]
+      },
+      "grades": {
+        "15": 3,
+        "16": 0,
+        "14": 0
+      }
+    },
+    {
+      "id": "R24",
+      "query": "oauth",
+      "filters": {
+        "language": "Java",
+        "min_stars": 300
+      },
+      "grades": {
+        "23": 3
+      }
+    },
+    {
+      "id": "R25",
+      "query": "C++ compiler segmentation fault",
+      "filters": {
+        "language": "C++"
+      },
+      "grades": {}
+    }
+  ],
+  "recommendations": [
+    {
+      "id": "python-api",
+      "query": "Python API and database work",
+      "profile": {
+        "skills": [
+          "FastAPI",
+          "Python"
+        ],
+        "interests": [
+          "FastAPI"
+        ],
+        "learning_goals": [
+          "SQLAlchemy"
+        ],
+        "preferred_difficulty": "beginner",
+        "required_languages": [
+          "Python"
+        ],
+        "excluded_labels": []
+      },
+      "grades": {
+        "1": 3,
+        "3": 3,
+        "17": 2,
+        "19": 3,
+        "4": 1,
+        "18": 0
+      },
+      "learning_matches": [
+        17,
+        19
+      ],
+      "preferred_matches": [
+        3,
+        19
+      ]
+    },
+    {
+      "id": "python-db",
+      "query": "Python API and database work",
+      "profile": {
+        "skills": [
+          "asyncpg",
+          "Python"
+        ],
+        "interests": [
+          "database transactions"
+        ],
+        "learning_goals": [
+          "SQLAlchemy"
+        ],
+        "preferred_difficulty": "intermediate",
+        "required_languages": [
+          "Python"
+        ],
+        "excluded_labels": []
+      },
+      "grades": {
+        "17": 3,
+        "18": 3,
+        "19": 3,
+        "20": 2,
+        "4": 1,
+        "3": 0
+      },
+      "learning_matches": [
+        17,
+        19
+      ],
+      "preferred_matches": [
+        17,
+        18,
+        19
+      ]
+    },
+    {
+      "id": "frontend-react",
+      "query": "Keyboard navigation and accessibility",
+      "profile": {
+        "skills": [
+          "React"
+        ],
+        "interests": [
+          "keyboard navigation"
+        ],
+        "learning_goals": [
+          "accessibility"
+        ],
+        "preferred_difficulty": "intermediate",
+        "required_languages": [],
+        "excluded_labels": [
+          "performance"
+        ]
+      },
+      "grades": {
+        "13": 3,
+        "24": 3,
+        "25": 2,
+        "15": 0,
+        "16": 0
+      },
+      "learning_matches": [
+        13,
+        24,
+        25
+      ],
+      "preferred_matches": [
+        13,
+        24
+      ]
+    },
+    {
+      "id": "frontend-ts",
+      "query": "Theme customization and frontend components",
+      "profile": {
+        "skills": [
+          "TypeScript"
+        ],
+        "interests": [
+          "visual themes"
+        ],
+        "learning_goals": [
+          "design systems"
+        ],
+        "preferred_difficulty": "beginner",
+        "required_languages": [
+          "TypeScript"
+        ],
+        "excluded_labels": [
+          "bug"
+        ]
+      },
+      "grades": {
+        "15": 3,
+        "16": 1,
+        "14": 0
+      },
+      "learning_matches": [
+        15
+      ],
+      "preferred_matches": [
+        15
+      ]
+    },
+    {
+      "id": "agent-retries",
+      "query": "AI agent reliability and evaluation",
+      "profile": {
+        "skills": [
+          "Python"
+        ],
+        "interests": [
+          "AI agents"
+        ],
+        "learning_goals": [
+          "timeout recovery"
+        ],
+        "preferred_difficulty": "intermediate",
+        "required_languages": [
+          "Python"
+        ],
+        "excluded_labels": []
+      },
+      "grades": {
+        "5": 3,
+        "8": 2,
+        "6": 2,
+        "7": 1,
+        "3": 0
+      },
+      "learning_matches": [
+        5
+      ],
+      "preferred_matches": [
+        5,
+        6
+      ]
+    },
+    {
+      "id": "agent-eval",
+      "query": "AI agent reliability and evaluation",
+      "profile": {
+        "skills": [
+          "JSON schema"
+        ],
+        "interests": [
+          "LLM"
+        ],
+        "learning_goals": [
+          "retrieval-augmented generation"
+        ],
+        "preferred_difficulty": "intermediate",
+        "required_languages": [
+          "Python"
+        ],
+        "excluded_labels": []
+      },
+      "grades": {
+        "8": 3,
+        "6": 3,
+        "5": 2,
+        "7": 2,
+        "3": 0
+      },
+      "learning_matches": [
+        8
+      ],
+      "preferred_matches": [
+        8,
+        6
+      ]
+    },
+    {
+      "id": "rust-storage",
+      "query": "PostgreSQL indexes and query performance",
+      "profile": {
+        "skills": [
+          "Rust"
+        ],
+        "interests": [
+          "query plans"
+        ],
+        "learning_goals": [
+          "pgvector"
+        ],
+        "preferred_difficulty": "advanced",
+        "required_languages": [
+          "Rust"
+        ],
+        "excluded_labels": []
+      },
+      "grades": {
+        "9": 3,
+        "10": 3,
+        "11": 2,
+        "12": 2
+      },
+      "learning_matches": [
+        10
+      ],
+      "preferred_matches": [
+        9,
+        10
+      ]
+    },
+    {
+      "id": "docs-beginner",
+      "query": "Developer onboarding documentation",
+      "profile": {
+        "skills": [],
+        "interests": [
+          "documentation"
+        ],
+        "learning_goals": [
+          "onboarding"
+        ],
+        "preferred_difficulty": "beginner",
+        "required_languages": [],
+        "excluded_labels": []
+      },
+      "grades": {
+        "21": 3,
+        "22": 3,
+        "3": 2,
+        "8": 1,
+        "19": 1,
+        "11": 0
+      },
+      "learning_matches": [
+        21,
+        22
+      ],
+      "preferred_matches": [
+        21,
+        22
+      ]
+    },
+    {
+      "id": "experienced-ingest",
+      "query": "Batch ingestion and connection performance",
+      "profile": {
+        "skills": [
+          "Python",
+          "SQLAlchemy"
+        ],
+        "interests": [
+          "ingestion"
+        ],
+        "learning_goals": [
+          "asyncpg"
+        ],
+        "preferred_difficulty": "advanced",
+        "required_languages": [
+          "Python"
+        ],
+        "excluded_labels": [
+          "documentation"
+        ]
+      },
+      "grades": {
+        "20": 3,
+        "18": 3,
+        "17": 2,
+        "4": 2,
+        "5": 0
+      },
+      "learning_matches": [
+        18
+      ],
+      "preferred_matches": [
+        20,
+        18
+      ]
+    },
+    {
+      "id": "java-learner",
+      "query": "OAuth sign-in",
+      "profile": {
+        "skills": [
+          "Python"
+        ],
+        "interests": [
+          "OAuth"
+        ],
+        "learning_goals": [
+          "Java"
+        ],
+        "preferred_difficulty": "beginner",
+        "required_languages": [
+          "Java"
+        ],
+        "excluded_labels": []
+      },
+      "grades": {
+        "23": 3
+      },
+      "learning_matches": [
+        23
+      ],
+      "preferred_matches": [
+        23
+      ]
+    },
+    {
+      "id": "strict-no-security",
+      "query": "API examples and async databases",
+      "profile": {
+        "skills": [
+          "Python"
+        ],
+        "interests": [
+          "FastAPI"
+        ],
+        "learning_goals": [
+          "SQLAlchemy"
+        ],
+        "preferred_difficulty": "beginner",
+        "required_languages": [
+          "Python"
+        ],
+        "excluded_labels": [
+          "security"
+        ]
+      },
+      "grades": {
+        "3": 3,
+        "19": 3,
+        "1": 2,
+        "17": 1,
+        "5": 0
+      },
+      "learning_matches": [
+        19
+      ],
+      "preferred_matches": [
+        3,
+        19
+      ]
+    },
+    {
+      "id": "incomplete",
+      "query": "SQLAlchemy",
+      "profile": {
+        "skills": [],
+        "interests": [],
+        "learning_goals": [],
+        "preferred_difficulty": null,
+        "required_languages": [],
+        "excluded_labels": []
+      },
+      "grades": {
+        "17": 3,
+        "19": 3,
+        "18": 1,
+        "3": 0
+      },
+      "learning_matches": [],
+      "preferred_matches": [
+        17,
+        19
+      ]
+    },
+    {
+      "id": "javascript-learner",
+      "query": "Keyboard accessibility and contrast",
+      "profile": {
+        "skills": [
+          "Python"
+        ],
+        "interests": [
+          "accessibility"
+        ],
+        "learning_goals": [
+          "JavaScript"
+        ],
+        "preferred_difficulty": "beginner",
+        "required_languages": [
+          "JavaScript"
+        ],
+        "excluded_labels": []
+      },
+      "grades": {
+        "24": 3,
+        "25": 3
+      },
+      "learning_matches": [
+        24,
+        25
+      ],
+      "preferred_matches": [
+        24
+      ]
+    },
+    {
+      "id": "uncommon-elixir",
+      "query": "Elixir runtime tracing",
+      "profile": {
+        "skills": [
+          "Ruby"
+        ],
+        "interests": [
+          "BEAM"
+        ],
+        "learning_goals": [
+          "Elixir"
+        ],
+        "preferred_difficulty": "advanced",
+        "required_languages": [
+          "Elixir"
+        ],
+        "excluded_labels": []
+      },
+      "grades": {},
+      "learning_matches": [],
+      "preferred_matches": []
+    },
+    {
+      "id": "no-results",
+      "query": "Satellite telemetry packet decoder",
+      "profile": {
+        "skills": [
+          "Python"
+        ],
+        "interests": [
+          "satellite"
+        ],
+        "learning_goals": [
+          "telemetry"
+        ],
+        "preferred_difficulty": "beginner",
+        "required_languages": [],
+        "excluded_labels": []
+      },
+      "grades": {
+        "5": 0,
+        "12": 0,
+        "22": 0
+      },
+      "learning_matches": [],
+      "preferred_matches": []
+    }
+  ]
+}

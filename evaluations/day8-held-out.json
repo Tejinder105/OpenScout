@@ -1,0 +1,240 @@
+{
+  "version": "day8.1",
+  "corpus": "retrieval_fixture.json",
+  "label_provenance": "Manually assigned by the implementing assistant against the synthetic issue texts. Independent human review pending.",
+  "scale": {
+    "0": "irrelevant",
+    "1": "slightly relevant",
+    "2": "relevant",
+    "3": "highly relevant"
+  },
+  "split": "held_out",
+  "retrieval": [
+    {
+      "id": "R26",
+      "query": "satellite telemetry packet decoder",
+      "filters": {},
+      "grades": {
+        "5": 0,
+        "12": 0,
+        "22": 0
+      }
+    },
+    {
+      "id": "R27",
+      "query": "Async Python session examples",
+      "filters": {
+        "language": "Python"
+      },
+      "grades": {
+        "19": 3,
+        "17": 2,
+        "18": 1,
+        "4": 1,
+        "2": 0
+      }
+    },
+    {
+      "id": "R28",
+      "query": "Explain plans and slow queries",
+      "filters": {},
+      "grades": {
+        "9": 3,
+        "12": 3,
+        "10": 1,
+        "19": 0
+      }
+    },
+    {
+      "id": "R29",
+      "query": "Keyboard focus and color contrast",
+      "filters": {
+        "required_labels": [
+          "accessibility"
+        ]
+      },
+      "grades": {
+        "13": 3,
+        "24": 3,
+        "25": 3
+      }
+    },
+    {
+      "id": "R30",
+      "query": "Elixir BEAM scheduling",
+      "filters": {
+        "language": "Elixir"
+      },
+      "grades": {}
+    }
+  ],
+  "recommendations": [
+    {
+      "id": "backend-docs",
+      "query": "FastAPI documentation",
+      "profile": {
+        "skills": [
+          "Python"
+        ],
+        "interests": [
+          "FastAPI"
+        ],
+        "learning_goals": [
+          "HTTPException"
+        ],
+        "preferred_difficulty": "beginner",
+        "required_languages": [
+          "Python"
+        ],
+        "excluded_labels": [
+          "bug"
+        ]
+      },
+      "grades": {
+        "3": 3,
+        "4": 1,
+        "19": 0
+      },
+      "learning_matches": [
+        3
+      ],
+      "preferred_matches": [
+        3
+      ]
+    },
+    {
+      "id": "strict-keyboard",
+      "query": "Keyboard focus and accessibility",
+      "profile": {
+        "skills": [
+          "React"
+        ],
+        "interests": [
+          "focus"
+        ],
+        "learning_goals": [
+          "accessibility"
+        ],
+        "preferred_difficulty": "intermediate",
+        "required_languages": [],
+        "excluded_labels": [
+          "performance"
+        ]
+      },
+      "grades": {
+        "13": 3,
+        "24": 3,
+        "25": 2,
+        "15": 0,
+        "26": 0
+      },
+      "learning_matches": [
+        13,
+        24
+      ],
+      "preferred_matches": [
+        13,
+        24
+      ]
+    },
+    {
+      "id": "held-semantic",
+      "query": "Approximate nearest neighbors and index recall",
+      "profile": {
+        "skills": [
+          "Rust"
+        ],
+        "interests": [
+          "indexes"
+        ],
+        "learning_goals": [
+          "HNSW"
+        ],
+        "preferred_difficulty": "advanced",
+        "required_languages": [
+          "Rust"
+        ],
+        "excluded_labels": []
+      },
+      "grades": {
+        "10": 3,
+        "9": 1,
+        "11": 1,
+        "12": 0
+      },
+      "learning_matches": [
+        10
+      ],
+      "preferred_matches": [
+        10
+      ]
+    },
+    {
+      "id": "held-ai",
+      "query": "Validating model output and reliability",
+      "profile": {
+        "skills": [
+          "Python"
+        ],
+        "interests": [
+          "language models"
+        ],
+        "learning_goals": [
+          "JSON schema"
+        ],
+        "preferred_difficulty": "beginner",
+        "required_languages": [
+          "Python"
+        ],
+        "excluded_labels": []
+      },
+      "grades": {
+        "6": 3,
+        "5": 2,
+        "8": 1,
+        "7": 1,
+        "19": 0
+      },
+      "learning_matches": [
+        6
+      ],
+      "preferred_matches": [
+        6
+      ]
+    },
+    {
+      "id": "held-db",
+      "query": "Connection pools and transactions",
+      "profile": {
+        "skills": [
+          "SQLAlchemy"
+        ],
+        "interests": [
+          "session concurrency"
+        ],
+        "learning_goals": [
+          "asyncpg"
+        ],
+        "preferred_difficulty": "intermediate",
+        "required_languages": [
+          "Python"
+        ],
+        "excluded_labels": []
+      },
+      "grades": {
+        "17": 3,
+        "18": 3,
+        "19": 2,
+        "20": 1,
+        "4": 0
+      },
+      "learning_matches": [
+        18
+      ],
+      "preferred_matches": [
+        17,
+        18
+      ]
+    }
+  ]
+}

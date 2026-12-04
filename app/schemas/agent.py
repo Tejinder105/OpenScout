@@ -12,6 +12,7 @@ from pydantic import (
 )
 
 from app.config import settings
+from app.schemas.errors import ErrorInfo
 from app.schemas.retrieval import Label
 
 Username = Annotated[
@@ -160,6 +161,7 @@ class AgentCandidate(AgentModel):
 
 
 class AgentResponse(AgentModel):
+    error: ErrorInfo | None = None
     status: Status
     message: str
     preferences: DeveloperPreferences

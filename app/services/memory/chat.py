@@ -1,18 +1,31 @@
 import asyncio
 import logging
+from dataclasses import replace
 from hashlib import sha256
 from uuid import UUID, uuid4
 
 from pydantic import ValidationError
+from sqlalchemy import select
 
 from app.config import settings
 from app.database.connection import AsyncSessionLocal
-from app.database.memory import ChatStart, abandon_chat, finish_chat, start_chat
-from app.schemas.agent import AgentRequest
+from app.database.memory import (
+    ChatStart,
+    MemoryConflict,
+    abandon_chat,
+    finish_chat,
+    get_profile,
+    start_chat,
+)
+from app.database.models import GitHubIssue, Repository
+from app.schemas.agent import AgentCandidate, AgentRequest, HardRequirements
 from app.schemas.memory import ChatResponse
+from app.schemas.recommendation import RecommendationResponse
+from app.schemas.recommendation_request import RecommendationRequest
 from app.services.agent.prompts import AGENT_INSTRUCTIONS
-from app.services.agent.provider import ModelClient, OpenRouterClient, ProviderError
+from app.services.agent.provider import ModelClient, ProviderError, connect_model
 from app.services.agent.runner import AgentRun, PreparedAgentContext
+from app.services.agent.tools import SearchResult, Tool
 from app.services.memory.context import (
     EXTRACT_MEMORY,
     MEMORY_AGENT_CONTEXT,
@@ -27,15 +40,23 @@ from app.services.memory.merge import (
     agent_preferences,
     effective_profile,
     merge,
+    supported,
 )
 from app.services.memory.privacy import redact, safe_value
 from app.services.memory.tools import MemoryTools, ProfileToolResult
+from app.services.recommendation.pipeline import recommend
+from app.services.recommendation.verification import replay_is_current
 
 logger = logging.getLogger(__name__)
 
 
 class MemoryAgentRun(AgentRun):
+    recommendation: RecommendationResponse | None = None
+
     def prepare_result(self, result) -> str:
+        if isinstance(result, RecommendationResponse):
+            self.recommendation = result
+            return "{}"
         output = super().prepare_result(result)
         if isinstance(result, ProfileToolResult):
             if result.updated_fields:
@@ -45,6 +66,49 @@ class MemoryAgentRun(AgentRun):
             else:
                 self.lookup_messages.append("I found your saved developer preferences.")
         return output
+
+    def authoritative_result(self, tool_name: str) -> ChatResponse | None:
+        if tool_name != "recommend_issues":
+            return None
+        result = self.recommendation
+        if result is None:
+            self.incomplete("The recommendation tool could not complete the request.")
+            return ChatResponse(
+                **self.response("partial", self.warnings[-1]).model_dump()
+            )
+        if result.partial:
+            self.partial = True
+        for limitation in result.limitations:
+            if limitation not in self.warnings:
+                self.warnings.append(limitation)
+        candidates = [
+            AgentCandidate(
+                issue_id=row.issue_id,
+                title=row.title,
+                repository=row.repository.full_name,
+                url=row.url,
+                language=row.repository.language,
+                labels=row.labels,
+                availability="verified_open_unassigned",
+                verified_at=row.availability.checked_at,
+            )
+            for row in result.recommendations
+        ]
+        status = "partial" if self.partial else "results"
+        message = (
+            f"Found {len(candidates)} verified contribution opportunities."
+            if candidates
+            else "No issues passed recommendation and availability checks."
+        )
+        return ChatResponse(
+            **self.response(
+                status,
+                message,
+                candidates=candidates,
+                candidate_ids=[row.issue_id for row in candidates],
+            ).model_dump(),
+            recommendation=result,
+        )
 
 
 def initial_response(
@@ -64,7 +128,11 @@ def initial_response(
 
 
 async def plan_and_run(
-    started: ChatStart, request: AgentRequest, model: ModelClient, deadline: float
+    started: ChatStart,
+    request: AgentRequest,
+    model: ModelClient,
+    deadline: float,
+    user_id: UUID,
 ):
     username = request.github_username or started.github_username
     extraction = build_context(
@@ -113,7 +181,53 @@ async def plan_and_run(
         request.message,
     )
     registry = memory.registry()
-    instructions = AGENT_INSTRUCTIONS + MEMORY_AGENT_CONTEXT
+    trusted_candidates = {}
+
+    async def collect_search(args, hard):
+        result = await memory.search(args, hard)
+        if isinstance(result, SearchResult):
+            for row in result.candidates:
+                trusted_candidates.setdefault(row.issue_id, row)
+        return result
+
+    async def recommend_issues(args: RecommendationRequest, _hard: HardRequirements):
+        if any(
+            not supported(update, request.message, context.prior_user)
+            for update in args.temporary_preferences
+        ):
+            raise ValueError("Temporary preferences lack developer evidence")
+        return await recommend(
+            user_id,
+            args,
+            profile=effective,
+            previous=trusted_candidates,
+            approved=proposal.updates,
+            source_query=request.message,
+            deadline=deadline - 0.2,
+            request_id=str(started.request_id),
+        )
+
+    registry["search_issues"] = replace(
+        registry["search_issues"], handler=collect_search
+    )
+    registry["recommend_issues"] = Tool(
+        "recommend_issues",
+        "Return ranked and verified personalized issues for the authenticated developer. The backend supplies saved preferences and executes the final result.",
+        RecommendationRequest,
+        RecommendationResponse,
+        settings.RECOMMENDATION_TIMEOUT_SECONDS,
+        recommend_issues,
+    )
+    instructions = (
+        AGENT_INSTRUCTIONS
+        + MEMORY_AGENT_CONTEXT
+        + (
+            "\nFor personalized contribution suggestions, call recommend_issues directly. "
+            "Use search_issues for ordinary browsing. Use temporary_preferences only for "
+            "explicit current changes with verbatim developer evidence. An empty list uses "
+            "the already validated effective profile. The recommendation tool ends the turn."
+        )
+    )
     context = build_context(
         effective,
         request.message,
@@ -122,6 +236,7 @@ async def plan_and_run(
         recent=[] if projected.erased_fields else started.recent,
         summary=None if projected.erased_fields else started.summary,
         username=username,
+        pending_updates=durable if projected.changes else None,
     )
     run = MemoryAgentRun(
         request.model_copy(update={"github_username": username}),
@@ -143,9 +258,8 @@ async def plan_and_run(
         request_id=str(started.request_id),
     )
     result = await run.run()
-    response = ChatResponse(
-        **result.model_dump(), conversation_id=started.conversation_id
-    )
+    response = ChatResponse.model_validate(result.model_dump())
+    response.conversation_id = started.conversation_id
     summary = None
     remaining = deadline - asyncio.get_running_loop().time()
     if (
@@ -186,6 +300,24 @@ async def chat_with_memory(
             fingerprint=fingerprint,
             text=request.message,
         )
+        if isinstance(started, ChatResponse) and started.recommendation:
+            ids = [row.issue_id for row in started.recommendation.recommendations]
+            rows = await db.execute(
+                select(GitHubIssue, Repository)
+                .join(Repository, Repository.id == GitHubIssue.repository_id)
+                .where(GitHubIssue.id.in_(ids))
+            )
+            stored = {issue.id: (issue, repo) for issue, repo in rows}
+            profile = await get_profile(db, user_id)
+            if started.profile_version != profile.profile_version or any(
+                not replay_is_current(row, stored.get(row.issue_id))
+                for row in started.recommendation.recommendations
+            ):
+                raise MemoryConflict(
+                    "These recommendations are stale. Use a new idempotency key."
+                )
+            for row in started.recommendation.recommendations:
+                row.availability.source = "cache"
     if isinstance(started, ChatResponse):
         return started
 
@@ -196,13 +328,13 @@ async def chat_with_memory(
         try:
             async with asyncio.timeout_at(deadline):
                 if model is None:
-                    async with OpenRouterClient.connect() as sdk:
+                    async with connect_model() as client:
                         response, projected, summary, tokens = await plan_and_run(
-                            started, request, OpenRouterClient(sdk), deadline
+                            started, request, client, deadline, user_id
                         )
                 else:
                     response, projected, summary, tokens = await plan_and_run(
-                        started, request, model, deadline
+                        started, request, model, deadline, user_id
                     )
         except (ProviderError, TimeoutError):
             response = initial_response(
@@ -219,6 +351,7 @@ async def chat_with_memory(
             projected is not None
             and projected.changes
             and not response.candidates
+            and response.recommendation is None
             and response.status not in ("error", "clarification")
         ):
             response.message = "I updated your saved developer preferences."

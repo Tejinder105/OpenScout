@@ -73,6 +73,8 @@ class SearchRequest(BaseModel):
 
 
 class SearchResponse(BaseModel):
+    partial: bool = False
+    partial_reason: str | None = None
     query: str
 
     source: str
